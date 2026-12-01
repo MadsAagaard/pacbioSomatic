@@ -181,6 +181,9 @@ include {
     cobalt;
     amber;
     purple;
+    purple as purple_pass2;
+    purple_promote;
+    cna_fit;
     owl_msi;
     //chord_hrd;
     hrd_scores;
@@ -356,6 +359,7 @@ workflow DNA_SOMATIC {
         methBatNEW_profile_single(methBatNEW_pileup.out.met5mC)
 
         // methylation tumor-type classification (TEST PHASE): tumor 5mC pileup only, case meta from phasedAll (prefixTN, pcgr)
+        methclass_json_ch = Channel.empty()
         if (!params.skipMethclass) {
             methBatNEW_pileup.out.met5mC
                 | filter { meta, bed, tbi -> meta.sampletype == 'tumor' }
@@ -365,6 +369,7 @@ workflow DNA_SOMATIC {
                 | set { methclass_input_ch }
 
             methclass(methclass_input_ch)
+            methclass_json_ch = methclass.out.json
         }
 
         // per-case T/N combined bedMethyl (for INTEGRATION methylation x expression)
@@ -400,7 +405,52 @@ workflow DNA_SOMATIC {
 
         wakhan(phasedAll_with_severusVCF)
         wakhan05(phasedAll_with_severusVCF)
-        purple(purple_pass_input)
+
+        // ---------------- PURPLE + cna_consensus 2.0 fitter ----------------
+        // PURPLE pass 1 -> cna_fit (purity/ploidy fit + box). With params.cnaSecondPass (default false, test
+        // phase) PURPLE is rerun inside the box when its pass-1 fit lies outside it (purple_pass2), otherwise
+        // pass 1 is promoted; every PURPLE consumer below reads the purple_final_* channels.
+        purple(purple_pass_input | map { it + ['', params.cnaSecondPass ? 'pass1' : 'final'] })
+
+        purple.out.purpleDir                    | map { meta, dir -> [meta.id, meta, dir] }
+            | join( deepSomatic_edits.out.vcf   | map { meta, vcf -> [meta.id, vcf] } )
+            | join( methBat.out.for_yaml_summary | filter { meta, j -> meta.sampletype == 'tumor' } | map { meta, j -> [meta.id, j] } )
+            | join( phasedAll                   | map { meta, data -> [meta.id, data.bamTumor] } )
+            | map { id, meta, dir, vcf, metT, bamT ->
+                tuple(meta, [purpleDir: dir, vcf: vcf, metTumor: metT, bamTumor: bamT]) }
+            | set { cna_fit_input_ch }
+        cna_fit(cna_fit_input_ch)
+
+        if (params.cnaSecondPass) {
+            cna_fit.out.purple_args                 | map { meta, f -> [meta.id, f.text.trim()] }
+                | join( purple_pass_input           | map { meta, amb, cob, sv, sm -> [meta.id, meta, amb, cob, sv, sm] } )
+                | branch {
+                    pass2: it[1] && it[1] != 'NONE'
+                    keep:  true
+                }
+                | set { purple_route }
+
+            purple_pass2(purple_route.pass2 | map { id, args, meta, amb, cob, sv, sm -> tuple(meta, amb, cob, sv, sm, args, 'final') })
+
+            purple_route.keep                       | map { it -> [it[0]] }
+                | join( purple.out.for_promote      | map { meta, dir, fp -> [meta.id, meta, dir, fp] } )
+                | map { id, meta, dir, fp -> tuple(meta, dir, fp) }
+                | set { purple_promote_input }
+            purple_promote(purple_promote_input)
+
+            purple_final_dir  = purple_pass2.out.purpleDir.mix(purple_promote.out.purpleDir)
+            purple_final_hrd  = purple_pass2.out.purple_pass_for_hrd.mix(purple_promote.out.purple_pass_for_hrd)
+            purple_final_pcgr = purple_pass2.out.cna_for_pcgr.mix(purple_promote.out.cna_for_pcgr)
+            purple_final_yaml = purple_pass2.out.for_yaml_summary.mix(purple_promote.out.for_yaml_summary)
+            purple_pass_no    = purple_pass2.out.purpleDir.map { meta, d -> [meta.id, 2] }
+                                    .mix(purple_promote.out.purpleDir.map { meta, d -> [meta.id, 1] })
+        } else {
+            purple_final_dir  = purple.out.purpleDir
+            purple_final_hrd  = purple.out.purple_pass_for_hrd
+            purple_final_pcgr = purple.out.cna_for_pcgr
+            purple_final_yaml = purple.out.for_yaml_summary
+            purple_pass_no    = purple.out.purpleDir.map { meta, d -> [meta.id, 1] }
+        }
 
         // HRD
         
@@ -409,7 +459,7 @@ workflow DNA_SOMATIC {
             | set { chord_input }
         //chord_hrd(chord_input)
 
-        deepSomatic_edits.out.vcf.join(severus_edits.out.vcf).join(purple.out.purple_pass_for_hrd)
+        deepSomatic_edits.out.vcf.join(severus_edits.out.vcf).join(purple_final_hrd)
             | map { meta, dsVCF, svVCF, purpleCNV -> tuple(meta, [dsVCF, svVCF, purpleCNV]) }
             | set { hrd_input }
         hrd_scores(hrd_input)
@@ -426,14 +476,14 @@ workflow DNA_SOMATIC {
         | set { wakhan_bed_for_scarHRD }
 
 
-        scarhrd_purple(purple.out.purple_pass_for_hrd)
+        scarhrd_purple(purple_final_hrd)
 
        // scarhrd_wakhan(wakhan_for_scarHRD)
         
         scarhrd_wakhan_bed(wakhan_bed_for_scarHRD)
 
         // PCGR
-        deepSomatic.out.pcgr_vcf.join(purple.out.cna_for_pcgr)
+        deepSomatic.out.pcgr_vcf.join(purple_final_pcgr)
             | map { meta, pcgr_vcf, pcgr_idx, cna -> tuple(meta, [pcgr_vcf, pcgr_idx, cna]) }
             | set { pcgr_input }
         pcgr_v212_deepSomatic(pcgr_input)
@@ -455,19 +505,26 @@ workflow DNA_SOMATIC {
             | set { methbat_for_yaml_ch }
 
 
-        purple.out.purpleDir                    | map { meta, dir  -> [meta.id, meta, dir] }
+        purple_final_dir                        | map { meta, dir  -> [meta.id, meta, dir] }
             | join( wakhan.out.wakhanDir        | map { meta, dir  -> [meta.id, dir] } )
             | join( deepSomatic_edits.out.vcf   | map { meta, vcf  -> [meta.id, vcf] } )
             | join( methbat_for_yaml_ch )                                   // (id, normalJson, tumorJson)
             | join( phasedAll                   | map { meta, data -> [meta.id, data.bamTumor] } )
-            | map { id, meta, purpleDir, wakhanDir, vcf, metN, metT, bamT ->
+            | join( cna_fit.out.json            | map { meta, j    -> [meta.id, j] } )
+            | join( purple_pass_no )
+            | join( cna_fit.out.phased          | map { meta, t    -> [meta.id, t] }, remainder: true )
+            | filter { it[1] != null }                                       // remainder: no fit phased cache -> null
+            | map { id, meta, purpleDir, wakhanDir, vcf, metN, metT, bamT, fitJson, passNo, phasedTsv ->
                 tuple(meta, [
-                    purpleDir: purpleDir,
-                    wakhanDir: wakhanDir,
-                    vcf:       vcf,
-                    metNormal: metN,
-                    metTumor:  metT,
-                    bamTumor:  bamT
+                    purpleDir:  purpleDir,
+                    wakhanDir:  wakhanDir,
+                    vcf:        vcf,
+                    metNormal:  metN,
+                    metTumor:   metT,
+                    bamTumor:   bamT,
+                    fitJson:    fitJson,
+                    purplePass: passNo,
+                    phasedTsv:  phasedTsv
                 ])
             }
             | set { cna_consensus_input_ch }
@@ -478,7 +535,7 @@ workflow DNA_SOMATIC {
         if (!params.skipSomaticCircos) {
             cna_consensus.out.json                  | map { meta, j -> [meta.id, meta, j] }
                 | join( cna_consensus.out.tables    | map { meta, seg, genes -> [meta.id, seg, genes] } )
-                | join( purple.out.purpleDir        | map { meta, dir -> [meta.id, dir] } )
+                | join( purple_final_dir            | map { meta, dir -> [meta.id, dir] } )
                 | join( wakhan.out.wakhanDir        | map { meta, dir -> [meta.id, dir] } )
                 | join( amber.out.for_yaml_summary  | map { meta, qc, baf -> [meta.id, baf] } )
                 | join( deepSomatic_edits.out.vcf   | map { meta, vcf -> [meta.id, vcf] } )
@@ -503,7 +560,7 @@ workflow DNA_SOMATIC {
 
         amber.out.for_yaml_summary
             | map { meta, amberQC, amberBAF -> [meta.id, meta, amberQC, amberBAF] }
-            | join( purple.out.for_yaml_summary | map { meta, pur, dr, cnv -> [meta.id, pur, dr, cnv] } )
+            | join( purple_final_yaml           | map { meta, pur, dr, cnv -> [meta.id, pur, dr, cnv] } )
             | join( scarhrd_purple.out.for_yaml_summary | map { meta, f -> [meta.id, f] } )
            // | join( scarhrd_wakhan.out.for_yaml_summary | map { meta, f -> [meta.id, f] } )
             | join( scarhrd_wakhan_bed.out.for_yaml_summary | map { meta, txt, json -> [meta.id, txt, json] } )
@@ -547,6 +604,12 @@ workflow DNA_SOMATIC {
             | map { meta, data, cnv_plot, hrdetect, chord, snv2020,snv2015,indel,dbs->
                 tuple(meta, data + [cnv_plot: cnv_plot, hrdetectJson: hrdetect, chordJson: chord,snv2020Json:snv2020,snv2015Json:snv2015,indelJson:indel,dbsJson:dbs])
             }
+            // cna_consensus verdict (purity/ploidy gate) and methclass (section 07 panel B; absent with --skipMethclass)
+            | map { meta, data -> [meta.id, meta, data] }
+            | join( cna_consensus.out.json  | map { meta, j -> [meta.id, j] } )
+            | join( methclass_json_ch       | map { meta, j -> [meta.id, j] }, remainder: true )
+            | filter { it[1] != null }
+            | map { id, meta, data, cnaJson, mcJson -> tuple(meta, data + [cnaJson: cnaJson, methclassJson: mcJson]) }
             | set { for_summary_final_with_cnv_plot_ch }
 
         collect_clinical_summary(for_summary_final_with_cnv_plot_ch)

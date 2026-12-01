@@ -750,22 +750,25 @@ process amber {
 }
 //    #mv amber/${meta.npnTumor}.amber.qc  amber/${meta.prefixTN}.amber.qc
 
+// PURPLE. purpleArgs: extra arguments (cna_fit box for the constrained second pass, "" otherwise).
+// passTag: 'final' = the run the pipeline uses (published as before, incl. TUMORBOARDFILES);
+//          'pass1' = first pass when params.cnaSecondPass is on (published to hmftools/purple_pass1/ only).
 process purple {
     label "high"
     tag "$meta.id"
     conda "${params.condaEnvs.purple}"
 
-    publishDir "${meta.id}/toolsOutputDNA/hmftools/", mode: 'copy'
+    publishDir "${meta.id}/toolsOutputDNA/hmftools/${passTag == 'pass1' ? 'purple_pass1/' : ''}", mode: 'copy'
     //publishDir "${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: "*.purity.tsv"
     //publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: "*.segment.tsv"
-    publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: "*.cnv.somatic.tsv"
-    publishDir "${meta.id}/TUMORBOARDFILES/plots/", mode: 'copy', pattern: "*.{html,png}"
+    publishDir "${meta.id}/${passTag == 'pass1' ? 'toolsOutputDNA/hmftools/purple_pass1/tumorboard' : 'TUMORBOARDFILES'}/varSeqImport/", mode: 'copy', pattern: "*.cnv.somatic.tsv"
+    publishDir "${meta.id}/${passTag == 'pass1' ? 'toolsOutputDNA/hmftools/purple_pass1/tumorboard' : 'TUMORBOARDFILES'}/plots/", mode: 'copy', pattern: "*.{html,png}"
     //publishDir "${outputDir}/${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: "*.circos.png"
     //publishDir "${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: "*.driver.catalog.somatic.tsv"
 
 
     input:
-    tuple val(meta), path(amber), path(cobalt), path(somatic_sv), path(somatic_smallvar)
+    tuple val(meta), path(amber), path(cobalt), path(somatic_sv), path(somatic_smallvar), val(purpleArgs), val(passTag)
 
     output:
     tuple val(meta), path("purple/"), emit: purpleDir
@@ -773,6 +776,7 @@ process purple {
     path("${meta.prefixTN}.*")
     tuple val(meta), path("${meta.prefixTN}.purple.cnv.somatic.forPCGR.txt"), emit:cna_for_pcgr
     tuple val(meta), path("purple/${meta.prefixTN}.purple.purity.tsv"), path("purple/${meta.prefixTN}.purple.driver.catalog.somatic.tsv"), path("purple/${meta.prefixTN}.purple.cnv.somatic.tsv"), emit: for_yaml_summary
+    tuple val(meta), path("purple/"), path("${meta.prefixTN}.purple.cnv.somatic.forPCGR.txt"), emit: for_promote
     script:
     """
     purple "-Xmx16G" \
@@ -790,7 +794,7 @@ process purple {
     -cobalt ${cobalt} \
     -driver_gene_panel ${params.hmftoolsDataDir}/common/DriverGenePanel.38.tsv \
     -somatic_hotspots ${params.hmftoolsDataDir}/variants/KnownHotspots.somatic.38.vcf.gz \
-    -circos /lnx01_data3/shared/programmer/miniconda3/envs/circos_purple/bin/circos
+    -circos /lnx01_data3/shared/programmer/miniconda3/envs/circos_purple/bin/circos ${purpleArgs}
 
 
     mv purple/${meta.npnTumor}.purple.cnv.somatic.tsv purple/${meta.prefixTN}.purple.cnv.somatic.tsv
@@ -1060,6 +1064,8 @@ process collect_clinical_summary {
     tuple val(meta), path("${meta.prefixTN}.clinical_summaryDNA.json"), emit: json
     tuple val(meta), path("${meta.prefixTN}.clinical_summaryDNA.html"), emit: html
     script:
+    def cnaJ = data.cnaJson       ? "--cna-consensus-json ${data.cnaJson}"   : ""
+    def mcJ  = data.methclassJson ? "--methclass-json ${data.methclassJson}" : ""
     """
     python3 ${params.somaticDnaSummaryPy} \
         --pcgr-code          ${meta.pcgr} \
@@ -1091,6 +1097,7 @@ process collect_clinical_summary {
         --mutpattern-dbs     ${data.dbsJson} \
         --cosmic-groups      ${params.cosmicGroups} \
         --html-template      ${params.somaticDnaSummaryHtml} \
+        ${cnaJ} ${mcJ} \
         --output             ${meta.prefixTN}.clinical_summaryDNA
     """
 }
@@ -1234,6 +1241,64 @@ process alignmentLinks_tumorboard {
     """
 }
 
+// cnaSecondPass on, cna_fit says no second pass needed: pass 1 is the final PURPLE run. Re-emit its outputs
+// under the 'final' publish locations (identical files, same names and channel shapes as process purple).
+process purple_promote {
+    label "low"
+    tag "$meta.id"
+
+    publishDir "${meta.id}/toolsOutputDNA/hmftools/", mode: 'copy'
+    publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: "*.cnv.somatic.tsv"
+    publishDir "${meta.id}/TUMORBOARDFILES/plots/", mode: 'copy', pattern: "*.{html,png}"
+
+    input:
+    tuple val(meta), path(pass1Dir, stageAs: 'pass1'), path(forPcgr, stageAs: 'pass1_forPCGR.txt')
+
+    output:
+    tuple val(meta), path("purple/"), emit: purpleDir
+    tuple val(meta), path("purple/${meta.prefixTN}.purple.cnv.somatic.tsv"), emit: purple_pass_for_hrd
+    path("${meta.prefixTN}.*")
+    tuple val(meta), path("${meta.prefixTN}.purple.cnv.somatic.forPCGR.txt"), emit: cna_for_pcgr
+    tuple val(meta), path("purple/${meta.prefixTN}.purple.purity.tsv"), path("purple/${meta.prefixTN}.purple.driver.catalog.somatic.tsv"), path("purple/${meta.prefixTN}.purple.cnv.somatic.tsv"), emit: for_yaml_summary
+    script:
+    """
+    cp -rL pass1 purple
+    cp purple/${meta.prefixTN}.* .
+    cp -L pass1_forPCGR.txt ${meta.prefixTN}.purple.cnv.somatic.forPCGR.txt
+    """
+}
+
+// cna_consensus 2.0 fitter on PURPLE's first pass: fit JSON, the box for a constrained second pass
+// (purple_args.txt: PURPLE arguments or NONE), and the BAM-derived evidence caches reused by cna_consensus.
+process cna_fit {
+    label "medium"
+    tag "$meta.id"
+    conda "${params.condaEnvs.integration}"     // somaticSummaryEnv: python3 + numpy + scipy + matplotlib + pysam
+
+    publishDir "${meta.id}/toolsOutputDNA/cnaConsensus/", mode: 'copy'
+
+    input:
+    tuple val(meta), val(data)      // data: purpleDir, vcf, metTumor, bamTumor
+
+    output:
+    tuple val(meta), path("${meta.prefixTN}.cnaFit.fit.json"),          emit: json
+    tuple val(meta), path("${meta.prefixTN}.cnaFit.purple_args.txt"),   emit: purple_args
+    tuple val(meta), path("${meta.prefixTN}.cnaFit.phased_snvs.tsv"),   emit: phased, optional: true
+    tuple val(meta), path("${meta.prefixTN}.cnaFit.hapblocks.tsv"),     emit: hapblocks, optional: true
+
+    script:
+    def bam  = (params.cnaUseTumorBam && data.bamTumor) ? "--tumor-bam ${data.bamTumor}" : ""
+    def metT = data.metTumor ? "--met-tumor ${data.metTumor}" : ""
+    """
+    python3 ${params.cnaConsensusPy} fit \
+        --sample      ${meta.prefixTN} \
+        --out         ${meta.prefixTN}.cnaFit \
+        --purple-dir  ${data.purpleDir} \
+        --vcf         ${data.vcf} \
+        ${bam} ${metT}
+    """
+}
+
 process cna_consensus {
     label "low"
     tag "$meta.id"
@@ -1243,7 +1308,7 @@ process cna_consensus {
     publishDir "${meta.id}/TUMORBOARDFILES/cna/",         mode: 'copy', pattern: "*.cnaConsensus.{html,json,genes.tsv}"
 
     input:
-    tuple val(meta), val(data)      // data: purpleDir, wakhanDir, vcf, metNormal, metTumor, bamTumor
+    tuple val(meta), val(data)      // data: purpleDir, wakhanDir, vcf, metNormal, metTumor, bamTumor, fitJson, phasedTsv, purplePass
 
     output:
     tuple val(meta), path("${meta.prefixTN}.cnaConsensus.json"),                                                  emit: json
@@ -1254,8 +1319,11 @@ process cna_consensus {
     script:
     def metT   = data.metTumor  ? "--met-tumor ${data.metTumor}"   : ""
     def metN   = data.metNormal ? "--met-normal ${data.metNormal}" : ""
-    def bam    = (params.cnaUseTumorBam && data.bamTumor) ? "--tumor-bam ${data.bamTumor}" : ""
+    // phased SNV counts: from cna_fit's cache when it wrote one (the BAM is read once), else from the BAM
+    def bam    = data.phasedTsv ? "--phased-tsv ${data.phasedTsv}"
+               : ((params.cnaUseTumorBam && data.bamTumor) ? "--tumor-bam ${data.bamTumor}" : "")
     def scoreP = params.cnaScorePhased ? "--score-phased" : ""
+    def fit    = data.fitJson ? "--fit-json ${data.fitJson} --purple-pass ${data.purplePass ?: 1}" : ""
     """
     python3 ${params.cnaConsensusPy} run \\
         --sample      ${meta.prefixTN} \\
@@ -1267,7 +1335,7 @@ process cna_consensus {
         --vcf         ${data.vcf} \\
         --genelist    ${params.cnaGenelist} \\
         --rules       ${params.cnaRulesTsv} \\
-        ${metT} ${metN} ${bam} ${scoreP}
+        ${metT} ${metN} ${bam} ${scoreP} ${fit}
     """
 }
 
