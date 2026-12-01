@@ -1064,6 +1064,8 @@ process collect_clinical_summary {
     tuple val(meta), path("${meta.prefixTN}.clinical_summaryDNA.json"), emit: json
     tuple val(meta), path("${meta.prefixTN}.clinical_summaryDNA.html"), emit: html
     script:
+    def cnaJ = data.cnaJson       ? "--cna-consensus-json ${data.cnaJson}"   : ""
+    def mcJ  = data.methclassJson ? "--methclass-json ${data.methclassJson}" : ""
     """
     python3 ${params.somaticDnaSummaryPy} \
         --pcgr-code          ${meta.pcgr} \
@@ -1095,6 +1097,7 @@ process collect_clinical_summary {
         --mutpattern-dbs     ${data.dbsJson} \
         --cosmic-groups      ${params.cosmicGroups} \
         --html-template      ${params.somaticDnaSummaryHtml} \
+        ${cnaJ} ${mcJ} \
         --output             ${meta.prefixTN}.clinical_summaryDNA
     """
 }

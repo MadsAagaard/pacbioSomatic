@@ -359,6 +359,7 @@ workflow DNA_SOMATIC {
         methBatNEW_profile_single(methBatNEW_pileup.out.met5mC)
 
         // methylation tumor-type classification (TEST PHASE): tumor 5mC pileup only, case meta from phasedAll (prefixTN, pcgr)
+        methclass_json_ch = Channel.empty()
         if (!params.skipMethclass) {
             methBatNEW_pileup.out.met5mC
                 | filter { meta, bed, tbi -> meta.sampletype == 'tumor' }
@@ -368,6 +369,7 @@ workflow DNA_SOMATIC {
                 | set { methclass_input_ch }
 
             methclass(methclass_input_ch)
+            methclass_json_ch = methclass.out.json
         }
 
         // per-case T/N combined bedMethyl (for INTEGRATION methylation x expression)
@@ -602,6 +604,12 @@ workflow DNA_SOMATIC {
             | map { meta, data, cnv_plot, hrdetect, chord, snv2020,snv2015,indel,dbs->
                 tuple(meta, data + [cnv_plot: cnv_plot, hrdetectJson: hrdetect, chordJson: chord,snv2020Json:snv2020,snv2015Json:snv2015,indelJson:indel,dbsJson:dbs])
             }
+            // cna_consensus verdict (purity/ploidy gate) and methclass (section 07 panel B; absent with --skipMethclass)
+            | map { meta, data -> [meta.id, meta, data] }
+            | join( cna_consensus.out.json  | map { meta, j -> [meta.id, j] } )
+            | join( methclass_json_ch       | map { meta, j -> [meta.id, j] }, remainder: true )
+            | filter { it[1] != null }
+            | map { id, meta, data, cnaJson, mcJson -> tuple(meta, data + [cnaJson: cnaJson, methclassJson: mcJson]) }
             | set { for_summary_final_with_cnv_plot_ch }
 
         collect_clinical_summary(for_summary_final_with_cnv_plot_ch)
