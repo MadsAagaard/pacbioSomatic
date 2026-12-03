@@ -1295,7 +1295,7 @@ process cna_fit {
         --out         ${meta.prefixTN}.cnaFit \
         --purple-dir  ${data.purpleDir} \
         --vcf         ${data.vcf} \
-        ${bam} ${metT}
+        ${bam} ${metT} ${params.cnaFitArgs ?: ''}
     """
 }
 
