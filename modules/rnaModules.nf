@@ -14,7 +14,7 @@ runID="${date}.${user}"
 
 process inputFiles_symlinks_ubamRNA {
     label "low"
-    publishDir {"${meta.id}/documents/inputSymlinks/"}, mode: 'symlink', pattern: '*.{bam,pbi}'
+    publishDir {"${params.outBase(meta)}/documents/inputSymlinks/"}, mode: 'symlink', pattern: '*.{bam,pbi}'
     
     input:
     tuple val(meta), path(data)   
@@ -33,7 +33,7 @@ process merge_ubams {
     tag "$meta.id"
     conda "${params.condaEnvs.isoseqPbtk}"
 
-    publishDir {"${meta.id}/inputSymlinks/merged_ubam/"}, mode: 'copy', pattern: '*.bam'
+    publishDir {"${params.outBase(meta)}/inputSymlinks/merged_ubam/"}, mode: 'copy', pattern: '*.bam'
 
     input:
     tuple val(meta), path(bams)
@@ -99,7 +99,7 @@ process pbmm2_align_clusteredFLNC {
     tag "$meta.id"
     conda "${params.condaEnvs.pbmm2}"
 
-    publishDir {"${meta.id}/alignments/"}, mode: 'copy', pattern: '*.pbmm2.*'
+    publishDir {"${params.outBase(meta)}/alignments/"}, mode: 'copy', pattern: '*.pbmm2.*'
     //publishDir {"${meta.id}/RNA/pbmm2/clustered/"}, mode: 'copy', pattern: '*.pbmm2.*'
     input:
     tuple val(meta), path(bam), path(pbi)
@@ -128,7 +128,7 @@ process pbmm2_align_refinedFLNC {
     tag "$meta.id"
     conda "${params.condaEnvs.pbmm2}"
 
-    publishDir {"${meta.id}/alignments/"}, mode: 'copy', pattern: '*.pbmm2.*'
+    publishDir {"${params.outBase(meta)}/alignments/"}, mode: 'copy', pattern: '*.pbmm2.*'
     
     input:
     tuple val(meta), path(bam), path(pbi)
@@ -158,7 +158,7 @@ process isoseq_collapse {
     tag "$meta.id"
     conda "${params.condaEnvs.isoseqPbtk}"
     
-    publishDir {"${meta.id}/toolsOutputRNA/isoseq/collapsed"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/isoseq/collapsed"}, mode: 'copy'
 
     input:
     tuple val(meta), val(data)
@@ -190,7 +190,7 @@ process pigeon_classify {
     tag "$meta.id"
     conda "${params.condaEnvs.pigeon}"
 
-    publishDir {"${meta.id}/toolsOutputRNA/isoseq/pigeon"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/isoseq/pigeon"}, mode: 'copy'
     
     input:
     tuple val(meta), val(data)
@@ -243,7 +243,7 @@ process sqanti3_QC {
     tag "$meta.id"
     conda "${params.condaEnvs.sqanti3}"
 
-    publishDir {"${meta.id}/toolsOutputRNA/sqanti3/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/sqanti3/"}, mode: 'copy'
     
     input:
     tuple val(meta), val(data)
@@ -274,7 +274,7 @@ process pbfusion {
     tag "$meta.id"
     conda "${params.condaEnvs.pbfusion}"
 
-    publishDir {"${meta.id}/toolsOutputRNA/pbfusion"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/pbfusion"}, mode: 'copy'
    // publishDir {"${meta.id}/TUMORBOARDFILES/"}, mode: 'copy',pattern: "*.INHOUSE.*"
    
 
@@ -308,7 +308,7 @@ process fusion_annotate {
     tag "$meta.id"
     conda "${params.condaEnvs.somaticSummaryEnv}"            // any python3; the tool is stdlib-only
 
-    publishDir "${meta.id}/toolsOutputRNA/fusion_annotate/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/fusion_annotate/"}, mode: 'copy'
 
     input:
     tuple val(meta), path(bedpe)    // pbfusion *.breakpoints.groups.bed
@@ -360,7 +360,7 @@ process isocallProfile {
     label "medium"
     tag "$meta.id"
 
-    publishDir {"${meta.id}/toolsOutputRNA/isoCall/profile/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/isoCall/profile/"}, mode: 'copy'
     publishDir {"${params.lrsStorage}/RNA/isoCallProfiles/"}, mode: 'copy'
     input:
     tuple val(meta), path(bam),path(bai)
@@ -383,7 +383,7 @@ process isocallMerge {
     label "medium"
     tag "$meta.id"
 
-    publishDir {"${meta.id}/toolsOutputRNA/isoCall/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/isoCall/"}, mode: 'copy'
     
     input:
     tuple val(meta), path(bam),path(bai)
@@ -406,7 +406,7 @@ process isocallCall {
     label "medium"
     tag "$meta.id"
 
-    publishDir {"${meta.id}/toolsOutputRNA/isoCall/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/isoCall/"}, mode: 'copy'
     
     input:
     tuple val(meta), path(profile)
@@ -433,7 +433,7 @@ process oarFish {
     tag "$meta.id"
     conda "${params.condaEnvs.oarfish}"
 
-    publishDir {"${meta.id}/toolsOutputRNA/oarFish/"}, mode: 'copy', pattern: '*.oarFish.*'
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/oarFish/"}, mode: 'copy', pattern: '*.oarFish.*'
 
     input:
     tuple val(meta), val(data)
@@ -462,8 +462,8 @@ process whatshap_haplotag {
     tag "$meta.id"
     conda "${params.condaEnvs.whatshap}"                    // NB: env must also provide samtools
 
-    publishDir "${meta.id}/toolsOutputRNA/haplotag/",    mode: 'copy', pattern: "*.haplotag.tsv"
-    publishDir "${meta.id}/alignments/",  mode: 'copy', pattern: "*.haplotagged.ba*"
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/haplotag/"},    mode: 'copy', pattern: "*.haplotag.tsv"
+    publishDir {"${params.outBase(meta)}/alignments/"},  mode: 'copy', pattern: "*.haplotagged.ba*"
 
     input:
     tuple val(meta), val(data)   // data: bam, phasedVcf   (phasedVcf .tbi sits beside it)
@@ -494,8 +494,8 @@ process collect_clinical_summaryRNA {
     tag "$meta.id"
     conda "${params.condaEnvs.somaticSummaryEnv}"  // needs pyyaml, pandas, python-calamine
 
-    publishDir "${meta.id}/TUMORBOARDFILES/", mode: 'copy', pattern: "*.clinical_summaryRNA.html"
-    publishDir "${meta.id}/summaryFiles/", mode: 'copy', pattern: "*.clinical_summaryRNA.*"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/"}, mode: 'copy', pattern: "*.clinical_summaryRNA.html"
+    publishDir {"${params.outBase(meta)}/summaryFiles/"}, mode: 'copy', pattern: "*.clinical_summaryRNA.*"
    
     publishDir "${params.lrsStorage}/clinicalSummaries/rna/json/", mode: 'copy', pattern: "*.clinical_summaryRNA.json"
     publishDir "${params.lrsStorage}/clinicalSummaries/rna/yaml/", mode: 'copy', pattern: "*.clinical_summaryRNA.yaml"
@@ -528,8 +528,8 @@ process collect_clinical_summaryRNA {
     tag "$meta.id"
     conda "${params.condaEnvs.somaticSummaryEnv}"  // needs pyyaml, pandas, python-calamine
 
-    publishDir "${meta.id}/TUMORBOARDFILES/", mode: 'copy', pattern: "*.clinical_summaryRNA.html"
-    publishDir "${meta.id}/summaryFiles/", mode: 'copy', pattern: "*.clinical_summaryRNA.*"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/"}, mode: 'copy', pattern: "*.clinical_summaryRNA.html"
+    publishDir {"${params.outBase(meta)}/summaryFiles/"}, mode: 'copy', pattern: "*.clinical_summaryRNA.*"
    
     publishDir "${params.lrsStorage}/clinicalSummaries/rna/json/", mode: 'copy', pattern: "*.clinical_summaryRNA.json"
     publishDir "${params.lrsStorage}/clinicalSummaries/rna/yaml/", mode: 'copy', pattern: "*.clinical_summaryRNA.yaml"
@@ -574,7 +574,7 @@ process ase_readcounter {
     tag "$meta.id"
     conda "${params.condaEnvs.aseGatk}"                  // gatk4 + bcftools + htslib(tabix)
 
-    publishDir "${meta.id}/toolsOutputRNA/ASE/", mode: 'copy', pattern: "*.ASE.*.tsv"
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/ASE/"}, mode: 'copy', pattern: "*.ASE.*.tsv"
 
     input:
     tuple val(meta), val(data)
@@ -625,8 +625,8 @@ process expression_outlier {
     tag "$meta.id"
     conda "${params.condaEnvs.rnaOutrider}"                        // R: OUTRIDER (+ deps)
 
-    publishDir "${meta.id}/toolsOutputRNA/expression/",              mode: 'copy', pattern: "*.outliers.tsv"
-    publishDir "${meta.id}/TUMORBOARDFILES/RNA/",         mode: 'copy', pattern: "*.outliers.tsv"
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/expression/"},              mode: 'copy', pattern: "*.outliers.tsv"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/RNA/"},         mode: 'copy', pattern: "*.outliers.tsv"
     publishDir "${params.exprCohortDir}/",                mode: 'copy', pattern: "*.geneCounts.tsv"
 
     input:
@@ -657,7 +657,7 @@ process splicing_isoformswitch {
     tag "$meta.id"
     conda "${params.condaEnvs.rnaIso}"                        // R: IsoformSwitchAnalyzeR (+ BSgenome.Hsapiens.UCSC.hg38)
 
-    publishDir "${meta.id}/toolsOutputRNA/splicing/",        mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/splicing/"},        mode: 'copy'
     //publishDir "${meta.id}/TUMORBOARDFILES/RNA/", mode: 'copy', pattern: "*.exonSkipping.panel.tsv"
 
     input:
@@ -687,7 +687,7 @@ process lrs_splice {
     conda "${params.condaEnvs.somaticSummaryEnv}"                // python3 + pysam (nothing else)
 
     //    publishDir "${meta.id}/toolsOutputRNA/splicing/aberrantSplicing/", mode: 'copy', pattern: "*.aberrantSplicing.*"
-    publishDir "${meta.id}/toolsOutputRNA/splicing/aberrantSplicing/", mode: 'copy', pattern: "*.aberrantSplicing.*"
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/splicing/aberrantSplicing/"}, mode: 'copy', pattern: "*.aberrantSplicing.*"
 
     publishDir "${params.lrsStorage}/splicing/json/", mode: 'copy', pattern: "*.aberrantSplicing.json"
 
@@ -746,9 +746,9 @@ process lrs_splice {
     tag "$meta.id"
     conda "${params.condaEnvs.somaticSummaryEnv}"                // python3 + pysam (nothing else)
 
-    publishDir "${meta.id}/toolsOutputRNA/splicing/aberrantSplicing/", mode: 'copy', pattern: "*.aberrantSplicing.*"
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/splicing/aberrantSplicing/"}, mode: 'copy', pattern: "*.aberrantSplicing.*"
 
-    publishDir "${meta.id}/TUMORBOARDFILES/RNA/",                      mode: 'copy', pattern: "*.aberrantSplicing.panel.tsv"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/RNA/"},                      mode: 'copy', pattern: "*.aberrantSplicing.panel.tsv"
     // central collection point for building the cohort recurrence store
     publishDir "${params.lrsStorage}/splicing/json/",              mode: 'copy', pattern: "*.aberrantSplicing.json"
 
@@ -813,8 +813,8 @@ process lrs_splice_report {
     tag "$meta.id"
     conda "${params.condaEnvs.somaticSummaryEnv}"                // stdlib only, but keep one env
 
-    publishDir "${meta.id}/toolsOutputRNA/splicing/aberrantSplicing/", mode: 'copy', pattern: "*.aberrantSplicing*.html"
-    publishDir "${meta.id}/TUMORBOARDFILES/RNA/",                      mode: 'copy', pattern: "*.aberrantSplicing.report.html"
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/splicing/aberrantSplicing/"}, mode: 'copy', pattern: "*.aberrantSplicing*.html"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/RNA/"},                      mode: 'copy', pattern: "*.aberrantSplicing.report.html"
 
     input:
     tuple val(meta), val(data)                    // data: json

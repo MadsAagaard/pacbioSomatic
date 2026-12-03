@@ -30,8 +30,8 @@ process alignmentLinks_tumorboard {
     tuple val(meta), val(bamName), emit: linked   // token; keeps it in the DAG
 
     script:
-    def realDir = "${launchDir}/${meta.id}/alignments"
-    def tbDir   = "${launchDir}/${meta.id}/${params.tumorboardAlignSubdir}"
+    def realDir = "${launchDir}/${params.outBase(meta)}/alignments"
+    def tbDir   = "${launchDir}/${params.outBase(meta)}/${params.tumorboardAlignSubdir}"
     """
     mkdir -p '${tbDir}'
     for f in '${bamName}' '${baiName}'; do
@@ -49,8 +49,8 @@ process methylation_expression {
     tag "$meta.id"
     conda "${params.condaEnvs.integration}"              // python3 + pandas + numpy
 
-    publishDir "${meta.id}/toolsOutputRNA/integration/methylExpr/", mode: 'copy', pattern: "*.methylExpr*.tsv"
-    publishDir "${meta.id}/TUMORBOARDFILES/RNA/",        mode: 'copy', pattern: "*.methylExpr.panel.tsv"
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/integration/methylExpr/"}, mode: 'copy', pattern: "*.methylExpr*.tsv"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/RNA/"},        mode: 'copy', pattern: "*.methylExpr.panel.tsv"
 
     input:
     tuple val(meta), val(data)                    // data: geneCounts, normalBed, tumorBed
@@ -86,8 +86,8 @@ process fusion_sv_concordance {
     tag "$meta.id"
     conda "${params.condaEnvs.integration}"              // python3 + numpy
 
-    publishDir "${meta.id}/toolsOutputRNA/fusionSV_integration/", mode: 'copy', pattern: "*.fusionSV.tsv"
-    publishDir "${meta.id}/TUMORBOARDFILES/RNA/",      mode: 'copy', pattern: "*.fusionSV.tsv"
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/fusionSV_integration/"}, mode: 'copy', pattern: "*.fusionSV.tsv"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/RNA/"},      mode: 'copy', pattern: "*.fusionSV.tsv"
 
     input:
     tuple val(meta), val(data)                    // data: fusionBed, sv (severus vcf)
