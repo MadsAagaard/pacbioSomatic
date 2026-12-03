@@ -32,7 +32,7 @@ metamap can (should!) be used for joining
 
 
 process create_fofn {
-    publishDir "${meta.id}/documents/", mode: 'copy',pattern: '*.fofn'
+    publishDir {"${params.outBase(meta)}/documents/"}, mode: 'copy',pattern: '*.fofn'
     input:
     tuple val(meta), path(data) //ubam
 
@@ -46,7 +46,7 @@ process create_fofn {
 
 process inputFiles_symlinks_ubam{
     errorStrategy 'ignore'
-    publishDir "${meta.id}/inputSymlinks/", mode: 'link', pattern: '*.{bam,pbi}'
+    publishDir {"${params.outBase(meta)}/inputSymlinks/"}, mode: 'link', pattern: '*.{bam,pbi}'
 
     input:
 
@@ -66,7 +66,7 @@ process pbmm2_align_mergedData {
     conda "${params.condaEnvs.pbmm2}"
 
 
-    publishDir "${meta.id}/documents/", mode: 'copy',pattern: '*.fofn'
+    publishDir {"${params.outBase(meta)}/documents/"}, mode: 'copy',pattern: '*.fofn'
 
 
     input:
@@ -171,7 +171,7 @@ process sawFish2{
 
     //publishDir "${params.lrsStorage}/sawfish/", mode: 'copy', pattern:"*.sawfishSV.vcf.*"
 
-    publishDir "${meta.id}/toolsOutputDNA/sawFish/sawfish_supporting_data/", mode: 'copy', pattern: "*.sawfishSV.*"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/sawFish/sawfish_supporting_data/"}, mode: 'copy', pattern: "*.sawfishSV.*"
 
     input:
     tuple val(meta), val(data)
@@ -225,9 +225,9 @@ process svdb_SawFish {
 
     publishDir "${params.lrsStorage}/sawfish/", mode: 'copy',pattern: "*.sawfishSV.hiphase.svdb.vcf*"
 
-    publishDir {"${meta.id}/toolsOutputDNA/sawFish/"}, mode: 'copy', pattern: "*.sawfishSV.hiphase.svdb.*"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/sawFish/"}, mode: 'copy', pattern: "*.sawfishSV.hiphase.svdb.*"
    // publishDir "${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: '*.sawfishSV.hiphase.svdb.vcf*'
-    publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: '*.sawfishSV.hiphase.svdb.vcf*'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/"}, mode: 'copy', pattern: '*.sawfishSV.hiphase.svdb.vcf*'
 
     input:
     tuple val(meta), val(data)
@@ -257,9 +257,9 @@ process hiPhase {
     label "intermediate"
     conda "${params.condaEnvs.hiphase}"
 
-    publishDir "${meta.id}/alignments/", mode: 'copy', pattern: "*.hiphase.ba*"
-    publishDir "${meta.id}/toolsOutputDNA/deepVariant/", mode: 'copy', pattern: "*.hiphase.deepvariant.*"
-    publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: '*.hiphase.deepvariant.*'
+    publishDir {"${params.outBase(meta)}/alignments/"}, mode: 'copy', pattern: "*.hiphase.ba*"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/deepVariant/"}, mode: 'copy', pattern: "*.hiphase.deepvariant.*"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/"}, mode: 'copy', pattern: '*.hiphase.deepvariant.*'
     //publishDir "${meta.id}/toolsOutputDNA/sawfish_supporting_data/", mode: 'copy', pattern: "*.hiphase.sawfishSV.*"
 
     input:
@@ -309,7 +309,7 @@ process pbCPGtools{
     label "medium"
     conda "${params.condaEnvs.pbCPGtools}"
 
-    publishDir "${meta.id}/toolsOutputDNA/methylation/pbCPGtools/", mode: 'copy', pattern: "*.methylation.{hap1,hap2,combined}.*"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/methylation/pbCPGtools/"}, mode: 'copy', pattern: "*.methylation.{hap1,hap2,combined}.*"
     //publishDir "${params.lrsStorage}/methylation/2025/${meta.id}/", mode: 'copy', pattern:"*.bed.*"
 
 
@@ -332,7 +332,7 @@ process methBat{
     label "medium"
     conda "${params.condaEnvs.methbat}"
 
-    publishDir "${meta.id}/toolsOutputDNA/methylation/methBatOLD/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/methylation/methBatOLD/"}, mode: 'copy'
 
     input:
     tuple val(meta), path(data)
@@ -369,8 +369,8 @@ process methBatNEW_pileup{
     label "intermediateCPU"
     conda "${params.condaEnvs.methbatV1}"
 
-    publishDir {"${meta.id}/toolsOutputDNA/methylation/5mC_pileup/"},   mode: 'copy',   pattern: "*.5mC.bed.*"
-    publishDir {"${meta.id}/toolsOutputDNA/methylation/5mC_bedgraphs/"},   mode: 'copy',   pattern: "*.5mC.bedgraph.*"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/methylation/5mC_pileup/"},   mode: 'copy',   pattern: "*.5mC.bed.*"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/methylation/5mC_bedgraphs/"},   mode: 'copy',   pattern: "*.5mC.bedgraph.*"
 
     publishDir "${params.lrsStorage}/methylationNEW/5mC_pileup/",   mode: 'copy',   pattern: "*.5mC.bed.*"
 
@@ -407,8 +407,8 @@ process methBatNEW_profile_single {
     label "low"
     conda "${params.condaEnvs.methbatV1}"
 
-    publishDir "${meta.id}/toolsOutputDNA/methylation/5mC_profile/",   mode: 'copy',   pattern: "*.5mC.cpgIslands.profile.tsv"
-    publishDir "${meta.id}/toolsOutputDNA/methylation/5mC_CGI_profiles/", mode: 'copy', pattern:"*.profile.tsv"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/methylation/5mC_profile/"},   mode: 'copy',   pattern: "*.5mC.cpgIslands.profile.tsv"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/methylation/5mC_CGI_profiles/"}, mode: 'copy', pattern:"*.profile.tsv"
     publishDir "${params.lrsStorage}/methylationNEW/5mC_CGI_profiles/", mode: 'copy', pattern:"*.profile.tsv"
     
     input:
@@ -444,7 +444,7 @@ process mosdepthROI {
     label "low"
     conda "${params.condaEnvs.mosdepth}"
 
-    publishDir "${meta.id}/QC/mosdepth/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/QC/mosdepth/"}, mode: 'copy'
 
     input: 
     tuple val(meta), val(data)  
@@ -468,7 +468,7 @@ process cramino {
     label "low"
     conda "${params.condaEnvs.cramino}"
 
-    publishDir {"${meta.id}/QC/cramino/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/QC/cramino/"}, mode: 'copy'
 
     input: 
     tuple val(meta), val(data)  // meta: [npn,datatype,sampletype,id], data: [cram,crai]
@@ -493,7 +493,7 @@ process cramino {
 process multiQC {
     
     label "low"
-    publishDir "${meta.id}/QC/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/QC/"}, mode: 'copy'
 
 
     conda "${params.condaEnvs.multiqc}"
@@ -513,7 +513,7 @@ process multiQC {
     """
     multiqc \
     -c ${params.multiqcConfig} \
-    -f -q ${launchDir}/${meta.id}/ \
+    -f -q ${launchDir}/${params.outBase(meta)}/ \
     -n ${meta.prefixTN}.MultiQC.DNA.html
     """
 }
@@ -532,7 +532,7 @@ process multiQC {
 process deepSomatic {
     label "high"
     tag "$meta.id"
-    publishDir "${meta.id}/toolsOutputDNA/deepSomatic/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/deepSomatic/"}, mode: 'copy'
 
 
     input:
@@ -566,8 +566,8 @@ process deepSomatic {
  //  ##--regions ${params.roiBed} \
 process deepSomatic_edits {
     label "low"
-    publishDir "${meta.id}/toolsOutputDNA/deepSomatic/", mode: 'copy'
-    publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: '*.normalAdded.*'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/deepSomatic/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/"}, mode: 'copy', pattern: '*.normalAdded.*'
     input:
     tuple val(meta), val(data)
     
@@ -622,7 +622,7 @@ process severus {
     tag "$meta.id"
     conda "${params.condaEnvs.severus}"
 
-    publishDir "${meta.id}/toolsOutputDNA/severus_somaticSV/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/severus_somaticSV/"}, mode: 'copy'
 
     input:
     tuple val(meta), val(data)
@@ -653,8 +653,8 @@ process severus_edits {
     label "low"
     tag "$meta.id"
     
-    publishDir "${meta.id}/toolsOutputDNA/severus_somaticSV/", mode: 'copy'
-    publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: '*.normalAdded.*'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/severus_somaticSV/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/"}, mode: 'copy', pattern: '*.normalAdded.*'
     
     input:
     tuple val(meta), path(data) // severus output vcf
@@ -694,10 +694,12 @@ process severus_edits {
 }
 //    bash ${params.hrdetect_bedpe_script}/ ${meta.prefixTN}.severusSomaticSV.normalAdded.vcf.gz > ${meta.prefixTN}.severusSomaticSV.BEDPE.bed
 process cobalt {
+    // COBALT 3.0 (cobalt_30, --latestVersions) needs -ref_genome_version; COBALT 1.16 (hmftools/) does not take it.
+    // Make the flag unconditional when cobalt_30 becomes the production env.
     label "high"
     tag "$meta.id"
-    conda "${params.condaEnvs.hmftools}"
-    publishDir "${meta.id}/toolsOutputDNA/hmftools/", mode: 'copy'
+    conda "${params.condaEnvs.cobalt}"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/hmftools/"}, mode: 'copy'
   
     input: 
     tuple val(meta), val(data)
@@ -715,7 +717,7 @@ process cobalt {
     -ref_genome ${params.genomeFasta} \
     -output_dir cobalt \
     -threads ${task.cpus} \
-    -gc_profile ${params.hmftoolsDataDir}/copy_number/GC_profile.1000bp.38.cnp
+    -gc_profile ${params.hmftoolsDataDir}/copy_number/GC_profile.1000bp.38.cnp${params.latestVersions ? ' -ref_genome_version 38' : ''}
 
     """
 }
@@ -724,9 +726,9 @@ process cobalt {
 process amber {
     label "medium"
     tag "$meta.id"
-    conda "${params.condaEnvs.hmftools}"
+    conda "${params.condaEnvs.amber}"
 
-    publishDir "${meta.id}/toolsOutputDNA/hmftools/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/hmftools/"}, mode: 'copy'
 
     input: 
     tuple val(meta), val(data)
@@ -758,11 +760,11 @@ process purple {
     tag "$meta.id"
     conda "${params.condaEnvs.purple}"
 
-    publishDir "${meta.id}/toolsOutputDNA/hmftools/${passTag == 'pass1' ? 'purple_pass1/' : ''}", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/hmftools/${passTag == 'pass1' ? 'purple_pass1/' : ''}"}, mode: 'copy'
     //publishDir "${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: "*.purity.tsv"
     //publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: "*.segment.tsv"
-    publishDir "${meta.id}/${passTag == 'pass1' ? 'toolsOutputDNA/hmftools/purple_pass1/tumorboard' : 'TUMORBOARDFILES'}/varSeqImport/", mode: 'copy', pattern: "*.cnv.somatic.tsv"
-    publishDir "${meta.id}/${passTag == 'pass1' ? 'toolsOutputDNA/hmftools/purple_pass1/tumorboard' : 'TUMORBOARDFILES'}/plots/", mode: 'copy', pattern: "*.{html,png}"
+    publishDir {"${params.outBase(meta)}/${passTag == 'pass1' ? 'toolsOutputDNA/hmftools/purple_pass1/tumorboard' : 'TUMORBOARDFILES'}/varSeqImport/"}, mode: 'copy', pattern: "*.cnv.somatic.tsv"
+    publishDir {"${params.outBase(meta)}/${passTag == 'pass1' ? 'toolsOutputDNA/hmftools/purple_pass1/tumorboard' : 'TUMORBOARDFILES'}/plots/"}, mode: 'copy', pattern: "*.{html,png}"
     //publishDir "${outputDir}/${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: "*.circos.png"
     //publishDir "${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: "*.driver.catalog.somatic.tsv"
 
@@ -794,7 +796,7 @@ process purple {
     -cobalt ${cobalt} \
     -driver_gene_panel ${params.hmftoolsDataDir}/common/DriverGenePanel.38.tsv \
     -somatic_hotspots ${params.hmftoolsDataDir}/variants/KnownHotspots.somatic.38.vcf.gz \
-    -circos /lnx01_data3/shared/programmer/miniconda3/envs/circos_purple/bin/circos ${purpleArgs}
+    -circos ${params.condaEnvs.purple}bin/circos ${purpleArgs}
 
 
     mv purple/${meta.npnTumor}.purple.cnv.somatic.tsv purple/${meta.prefixTN}.purple.cnv.somatic.tsv
@@ -824,7 +826,7 @@ process owl_msi {
     label "low"
     tag "$meta.id"
 
-    publishDir "${meta.id}/toolsOutputDNA/owl_MSI/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/owl_MSI/"}, mode: 'copy'
 
     input:
     tuple val(meta), val(data)
@@ -850,7 +852,7 @@ process hrd_scores {
     tag "$meta.id"
     conda "${params.condaEnvs.sigrap02}"
 
-    publishDir "${meta.id}/toolsOutputDNA/hrd_scores_sigrap/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/hrd_scores_sigrap/"}, mode: 'copy'
 
     input:
     tuple val(meta), path(data)
@@ -904,7 +906,7 @@ process scarhrd_purple {
     tag "$meta.id"
     conda "${params.condaEnvs.scarhrd}"
 
-    publishDir "${meta.id}/toolsOutputDNA/scarHRD/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/scarHRD/"}, mode: 'copy'
 
     input:
     tuple val(meta), path(purpleCNV)
@@ -928,7 +930,7 @@ process scarhrd_wakhan {
     label "low"
     tag "$meta.id"
     conda "${params.condaEnvs.scarhrd}"
-    publishDir "${meta.id}/toolsOutputDNA/scarHRD/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/scarHRD/"}, mode: 'copy'
 
     input:
     tuple val(meta), path(wakhanVCF)
@@ -965,7 +967,7 @@ process scarhrd_wakhan_bed {
     tag "$meta.id"
     conda "${params.condaEnvs.scarhrd}"
 
-    publishDir "${meta.id}/toolsOutputDNA/scarHRD/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/scarHRD/"}, mode: 'copy'
 
     input:
     tuple val(meta), path(bedHP1), path(bedHP2)
@@ -1010,8 +1012,8 @@ process pcgr_v212_deepSomatic {
     label 'medium'
     conda "${params.condaEnvs.pcgr212}"
 
-    publishDir "${meta.id}/toolsOutputDNA/PCGR212/", mode: 'copy', pattern: "*.pcgr.*"
-    publishDir "${meta.id}/TUMORBOARDFILES/",mode: 'copy', pattern:"*.html"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/PCGR212/"}, mode: 'copy', pattern: "*.pcgr.*"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/"},mode: 'copy', pattern:"*.html"
 
     input:
     tuple val(meta),  path(data)        //meta, data: [vcf,idx,cna],
@@ -1050,8 +1052,8 @@ process collect_clinical_summary {
     tag "$meta.id"
     conda "${params.condaEnvs.somaticSummaryEnv}"  // needs pyyaml, pandas, python-calamine
 
-    publishDir "${meta.id}/TUMORBOARDFILES/", mode: 'copy', pattern: "*.clinical_summaryDNA.html"
-    publishDir "${meta.id}/summaryFiles/", mode: 'copy', pattern: "*.clinical_summaryDNA.*"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/"}, mode: 'copy', pattern: "*.clinical_summaryDNA.html"
+    publishDir {"${params.outBase(meta)}/summaryFiles/"}, mode: 'copy', pattern: "*.clinical_summaryDNA.*"
    
     publishDir "${params.lrsStorage}/clinicalSummaries/dna/json/", mode: 'copy', pattern: "*.clinical_summaryDNA.json"
     publishDir "${params.lrsStorage}/clinicalSummaries/dna/yaml/", mode: 'copy', pattern: "*.clinical_summaryDNA.yaml"
@@ -1107,7 +1109,7 @@ process purple_genome_view {
     tag "$meta.id"
     conda "${params.condaEnvs.somaticSummaryEnv}"  // needs pyyaml, pandas, python-calamine
    
-    publishDir "${meta.id}/TUMORBOARDFILES/plots/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/plots/"}, mode: 'copy'
 
     input:
     tuple val(meta), val(data)
@@ -1132,9 +1134,9 @@ process wakhan {
     label "high"
     tag "$meta.id"
     conda "${params.condaEnvs.wakhan}"  // needs pyyaml, pandas, python-calamine
-    publishDir "${meta.id}/toolsOutputDNA/", mode: 'copy'
-    publishDir "${meta.id}/TUMORBOARDFILES/plots/", mode: 'copy', pattern: "*.copynumbers_breakpoints*"
-    publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: "*_integers.vcf.*"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/plots/"}, mode: 'copy', pattern: "*.copynumbers_breakpoints*"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/"}, mode: 'copy', pattern: "*_integers.vcf.*"
 
     input:
     tuple val(meta), val(data)
@@ -1175,9 +1177,9 @@ process wakhan05 {
     label "high"
     tag "$meta.id"
     conda "${params.condaEnvs.wakhan05}"  // needs pyyaml, pandas, python-calamine
-    publishDir "${meta.id}/toolsOutputDNA/", mode: 'copy'
-    publishDir "${meta.id}/TUMORBOARDFILES/TESTVERSIONS/plots/", mode: 'copy', pattern: "*.copynumbers_breakpoints*"
-    publishDir "${meta.id}/TUMORBOARDFILES/TESTVERSIONS/varSeqImport/", mode: 'copy', pattern: "*_integers.vcf.*"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/TESTVERSIONS/plots/"}, mode: 'copy', pattern: "*.copynumbers_breakpoints*"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/TESTVERSIONS/varSeqImport/"}, mode: 'copy', pattern: "*_integers.vcf.*"
 
     input:
     tuple val(meta), val(data)
@@ -1230,8 +1232,8 @@ process alignmentLinks_tumorboard {
     tuple val(meta), val(bamName), emit: linked   // token; keeps it in the DAG
 
     script:
-    def realDir = "${launchDir}/${meta.id}/alignments"
-    def tbDir   = "${launchDir}/${meta.id}/${params.tumorboardAlignSubdir}"
+    def realDir = "${launchDir}/${params.outBase(meta)}/alignments"
+    def tbDir   = "${launchDir}/${params.outBase(meta)}/${params.tumorboardAlignSubdir}"
     """
     mkdir -p '${tbDir}'
     for f in '${bamName}' '${baiName}'; do
@@ -1247,9 +1249,9 @@ process purple_promote {
     label "low"
     tag "$meta.id"
 
-    publishDir "${meta.id}/toolsOutputDNA/hmftools/", mode: 'copy'
-    publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: "*.cnv.somatic.tsv"
-    publishDir "${meta.id}/TUMORBOARDFILES/plots/", mode: 'copy', pattern: "*.{html,png}"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/hmftools/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/"}, mode: 'copy', pattern: "*.cnv.somatic.tsv"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/plots/"}, mode: 'copy', pattern: "*.{html,png}"
 
     input:
     tuple val(meta), path(pass1Dir, stageAs: 'pass1'), path(forPcgr, stageAs: 'pass1_forPCGR.txt')
@@ -1275,7 +1277,7 @@ process cna_fit {
     tag "$meta.id"
     conda "${params.condaEnvs.integration}"     // somaticSummaryEnv: python3 + numpy + scipy + matplotlib + pysam
 
-    publishDir "${meta.id}/toolsOutputDNA/cnaConsensus/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/cnaConsensus/"}, mode: 'copy'
 
     input:
     tuple val(meta), val(data)      // data: purpleDir, vcf, metTumor, bamTumor
@@ -1304,8 +1306,8 @@ process cna_consensus {
     tag "$meta.id"
     conda "${params.condaEnvs.integration}"     // somaticSummaryEnv: python3 + numpy + matplotlib (+ pysam for the BAM)
 
-    publishDir "${meta.id}/toolsOutputDNA/cnaConsensus/", mode: 'copy'
-    publishDir "${meta.id}/TUMORBOARDFILES/cna/",         mode: 'copy', pattern: "*.cnaConsensus.{html,json,genes.tsv}"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/cnaConsensus/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/cna/"},         mode: 'copy', pattern: "*.cnaConsensus.{html,json,genes.tsv}"
 
     input:
     tuple val(meta), val(data)      // data: purpleDir, wakhanDir, vcf, metNormal, metTumor, bamTumor, fitJson, phasedTsv, purplePass
@@ -1344,8 +1346,8 @@ process somatic_circos {
     tag "$meta.id"
     conda "${params.condaEnvs.circos}"      // python3 (+ playwright/chromium for PNG/SVG)
 
-    publishDir "${meta.id}/toolsOutputDNA/somaticCircos/", mode: 'copy'
-    publishDir "${meta.id}/TUMORBOARDFILES/plots/",        mode: 'copy', pattern: "*.somaticCircos.{html,png}"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/somaticCircos/"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/plots/"},        mode: 'copy', pattern: "*.somaticCircos.{html,png}"
 
     input:
     tuple val(meta), val(data)      // data: cnaJson, cnaSegments, cnaGenes, purpleDir, wakhanDir, amberBAF, vcf, svVcf
@@ -1383,8 +1385,8 @@ process methclass {
     tag "$meta.id"
     conda "${params.condaEnvs.integration}"     // somaticSummaryEnv: python3 + numpy (+ pysam: tabix block fetch)
 
-    publishDir "${meta.id}/toolsOutputDNA/methClass/",    mode: 'copy'
-    publishDir "${meta.id}/TUMORBOARDFILES/methclass/",   mode: 'copy', pattern: "*.methclass.{html,json}"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/methClass/"},    mode: 'copy'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/methclass/"},   mode: 'copy', pattern: "*.methclass.{html,json}"
 
     input:
     tuple val(meta), val(data)      // data: met5mC (tumor 5mC pileup bed.gz; its .tbi sits next to it)
@@ -1511,7 +1513,7 @@ process pbmm2_align {
 process deepvariant{
     errorStrategy 'ignore'
     tag "$meta.id"
-    publishDir "${meta.id}/deepVariant/", mode: 'copy'
+    publishDir {"${params.outBase(meta)}/deepVariant/"}, mode: 'copy'
     //publishDir "${params.lrsStorage}/variants/2025/deepVariant/gvcf", mode: 'copy', pattern: "*.deepVariant.g.vcf.*"    
     cpus 32
     maxForks 5
@@ -1542,7 +1544,7 @@ process sawFish2{
     maxForks 5
     //publishDir "${params.lrsStorage}/structuralVariants/2025/sawfish/", mode: 'copy', pattern:"*.sawfishSV.vcf.*"
 
-    publishDir "${meta.id}/CNV_and_SV/sawfish/", mode: 'copy', pattern: "*.sawfishSV.*"
+    publishDir {"${params.outBase(meta)}/CNV_and_SV/sawfish/"}, mode: 'copy', pattern: "*.sawfishSV.*"
 
 
     conda '/lnx01_data3/shared/programmer/miniconda3/envs/sawfish2/'
