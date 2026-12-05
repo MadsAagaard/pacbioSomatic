@@ -754,17 +754,19 @@ process amber {
 
 // PURPLE. purpleArgs: extra arguments (cna_fit box for the constrained second pass, "" otherwise).
 // passTag: 'final' = the run the pipeline uses (published as before, incl. TUMORBOARDFILES);
-//          'pass1' = first pass when params.cnaSecondPass is on (published to hmftools/purple_pass1/ only).
+//          'pass1' = first pass when params.cnaSecondPass is on (published to hmftools/purple_pass1/ only);
+//          'shadow' = boxed rerun for comparison when params.cnaShadowPass is on and cnaSecondPass off
+//                     (published to hmftools/purple_shadow_pass2/ only, read by no other process).
 process purple {
     label "high"
     tag "$meta.id"
     conda "${params.condaEnvs.purple}"
 
-    publishDir {"${params.outBase(meta)}/toolsOutputDNA/hmftools/${passTag == 'pass1' ? 'purple_pass1/' : ''}"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/hmftools/${passTag == 'pass1' ? 'purple_pass1/' : passTag == 'shadow' ? 'purple_shadow_pass2/' : ''}"}, mode: 'copy'
     //publishDir "${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: "*.purity.tsv"
     //publishDir "${meta.id}/TUMORBOARDFILES/varSeqImport/", mode: 'copy', pattern: "*.segment.tsv"
-    publishDir {"${params.outBase(meta)}/${passTag == 'pass1' ? 'toolsOutputDNA/hmftools/purple_pass1/tumorboard' : 'TUMORBOARDFILES'}/varSeqImport/"}, mode: 'copy', pattern: "*.cnv.somatic.tsv"
-    publishDir {"${params.outBase(meta)}/${passTag == 'pass1' ? 'toolsOutputDNA/hmftools/purple_pass1/tumorboard' : 'TUMORBOARDFILES'}/plots/"}, mode: 'copy', pattern: "*.{html,png}"
+    publishDir {"${params.outBase(meta)}/${passTag == 'pass1' ? 'toolsOutputDNA/hmftools/purple_pass1/tumorboard' : passTag == 'shadow' ? 'toolsOutputDNA/hmftools/purple_shadow_pass2/tumorboard' : 'TUMORBOARDFILES'}/varSeqImport/"}, mode: 'copy', pattern: "*.cnv.somatic.tsv"
+    publishDir {"${params.outBase(meta)}/${passTag == 'pass1' ? 'toolsOutputDNA/hmftools/purple_pass1/tumorboard' : passTag == 'shadow' ? 'toolsOutputDNA/hmftools/purple_shadow_pass2/tumorboard' : 'TUMORBOARDFILES'}/plots/"}, mode: 'copy', pattern: "*.{html,png}"
     //publishDir "${outputDir}/${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: "*.circos.png"
     //publishDir "${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: "*.driver.catalog.somatic.tsv"
 
@@ -1306,8 +1308,9 @@ process cna_consensus {
     tag "$meta.id"
     conda "${params.condaEnvs.integration}"     // somaticSummaryEnv: python3 + numpy + matplotlib (+ pysam for the BAM)
 
-    publishDir {"${params.outBase(meta)}/toolsOutputDNA/cnaConsensus/"}, mode: 'copy'
-    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/cna/"},         mode: 'copy', pattern: "*.cnaConsensus.{html,json,genes.tsv}"
+    // meta.cnaShadow (cnaShadowPass, comparison only): everything under cnaConsensus/shadow_pass2/, nothing in TUMORBOARDFILES
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/cnaConsensus/${meta.cnaShadow ? 'shadow_pass2/' : ''}"}, mode: 'copy'
+    publishDir {"${params.outBase(meta)}/${meta.cnaShadow ? 'toolsOutputDNA/cnaConsensus/shadow_pass2/tumorboard' : 'TUMORBOARDFILES/cna'}/"}, mode: 'copy', pattern: "*.cnaConsensus.{html,json,genes.tsv}"
 
     input:
     tuple val(meta), val(data)      // data: purpleDir, wakhanDir, vcf, metNormal, metTumor, bamTumor, fitJson, phasedTsv, purplePass
