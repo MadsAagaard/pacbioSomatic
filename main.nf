@@ -182,6 +182,7 @@ include {
     amber;
     purple;
     purple as purple_pass2;
+    purple as purple_shadow;
     purple_promote;
     cna_fit;
     owl_msi;
@@ -197,6 +198,7 @@ include {
     wakhan05;
     alignmentLinks_tumorboard;
     cna_consensus;
+    cna_consensus as cna_consensus_shadow;
     somatic_circos;
     methclass;
 } from './modules/dnaModules.nf'
@@ -450,6 +452,19 @@ workflow DNA_SOMATIC {
             purple_final_pcgr = purple.out.cna_for_pcgr
             purple_final_yaml = purple.out.for_yaml_summary
             purple_pass_no    = purple.out.purpleDir.map { meta, d -> [meta.id, 1] }
+
+            // Shadow second pass (test phase, params.cnaShadowPass): when cna_fit does not accept PURPLE's
+            // pass-1 fit, PURPLE is still rerun inside the box, but only for comparison. Its outputs go to
+            // hmftools/purple_shadow_pass2/ and cnaConsensus/shadow_pass2/; no report, summary or tumorboard
+            // file reads them (every consumer stays on the purple_final_* channels = pass 1).
+            if (params.cnaShadowPass) {
+                cna_fit.out.purple_args             | map { meta, f -> [meta.id, f.text.trim()] }
+                    | filter { id, args -> args && args != 'NONE' }
+                    | join( purple_pass_input       | map { meta, amb, cob, sv, sm -> [meta.id, meta, amb, cob, sv, sm] } )
+                    | map { id, args, meta, amb, cob, sv, sm -> tuple(meta, amb, cob, sv, sm, args, 'shadow') }
+                    | set { purple_shadow_input }
+                purple_shadow(purple_shadow_input)
+            }
         }
 
         // HRD
@@ -530,6 +545,15 @@ workflow DNA_SOMATIC {
             | set { cna_consensus_input_ch }
 
         cna_consensus(cna_consensus_input_ch)
+
+        // shadow cna_consensus on the shadow PURPLE pass 2 (same inputs, PURPLE folder swapped, --purple-pass 2)
+        if (!params.cnaSecondPass && params.cnaShadowPass) {
+            cna_consensus_input_ch                  | map { meta, d -> [meta.id, meta, d] }
+                | join( purple_shadow.out.purpleDir | map { meta, dir -> [meta.id, dir] } )
+                | map { id, meta, d, dir -> tuple(meta + [cnaShadow: true], d + [purpleDir: dir, purplePass: 2]) }
+                | set { cna_shadow_input_ch }
+            cna_consensus_shadow(cna_shadow_input_ch)
+        }
 
         // somatic genome overview circos (TEST PHASE): interactive HTML (+ PNG/SVG) per case
         if (!params.skipSomaticCircos) {
