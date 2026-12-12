@@ -38,6 +38,39 @@ def tnPrefix = { id, pcgr = null ->
 // 
 def isMissing = { v -> (v == null) || (v.toString().trim().toLowerCase() in ['', 'na', '-', '.', 'null']) }
 
+// Wakhan second pass (params.cnaWakhanPass2): purity/ploidy ranges from the cna_fit box, padded by
+// params.cnaWakhanPass2PurityPad (absolute) and params.cnaWakhanPass2PloidyPad (fraction). null = no pass 2:
+// no box (fit not confident), or a pass-1 Wakhan solution already sits at the chosen fit (cell purity within
+// 0.10 and ploidy within 10 %, the cna_consensus 2.0.7 match limits), so cna_consensus can compare against it.
+def wakhanPass2Ranges(fitJson, ranksTsv) {
+    def f = new groovy.json.JsonSlurper().parse(fitJson.toFile())
+    def b = f?.box
+    if (!b || b.min_purity == null || b.max_purity == null || b.min_ploidy == null || b.max_ploidy == null) return null
+    def c = f?.chosen
+    if (c?.purity != null && c?.ploidy != null && ranksTsv) {
+        def lines = ranksTsv.toFile().readLines().findAll { ln -> ln.trim() }
+        def h  = lines ? (lines[0].split('\t') as List) : []
+        def ip = h.indexOf('cell_purity')
+        def iy = h.indexOf('ploidy')
+        if (ip >= 0 && iy >= 0) {
+            def atFit = lines.drop(1).any { l ->
+                def x = l.split('\t')
+                (x.size() > Math.max(ip, iy)) && x[ip].isNumber() && x[iy].isNumber() &&
+                    Math.abs((x[ip] as double) - (c.purity as double)) <= 0.10 &&
+                    Math.abs((x[iy] as double) / (c.ploidy as double) - 1.0d) <= 0.10
+            }
+            if (atFit) return null
+        }
+    }
+    def pp = params.cnaWakhanPass2PurityPad as double
+    def yp = params.cnaWakhanPass2PloidyPad as double
+    def pLo = Math.max(0.05d, (b.min_purity as double) - pp)
+    def pHi = Math.min(1.0d,  (b.max_purity as double) + pp)
+    def yLo = Math.max(1.0d,  (b.min_ploidy as double) * (1.0d - yp))
+    def yHi = (b.max_ploidy as double) * (1.0d + yp)
+    return [String.format(Locale.US, '%.2f-%.2f', pLo, pHi), String.format(Locale.US, '%.2f-%.2f', yLo, yHi)]
+}
+
 
 /*
 Deprecated - for now... 
@@ -195,6 +228,7 @@ include {
     collect_clinical_summary;
     purple_genome_view;
     wakhan;
+    wakhan_pass2;
     wakhan05;
     alignmentLinks_tumorboard;
     cna_consensus;
@@ -467,6 +501,23 @@ workflow DNA_SOMATIC {
             }
         }
 
+        // Wakhan second pass inside the cna_fit box (params.cnaWakhanPass2, cna_consensus >= 2.0.7): gives
+        // cna_consensus a Wakhan solution at the chosen fit for its agreement columns when pass 1 has none.
+        // Comparison only; scarHRD, the summary and tumorboard files keep reading pass 1.
+        if (params.cnaWakhanPass2) {
+            cna_fit.out.json                        | map { meta, j -> [meta.id, j] }
+                | join( wakhan.out.wakhanTSV        | map { meta, t -> [meta.id, t] } )
+                | map { id, j, tsv -> [id, wakhanPass2Ranges(j, tsv)] }
+                | filter { _id, r -> r != null }
+                | join( phasedAll_with_severusVCF   | map { meta, data -> [meta.id, meta, data] } )
+                | map { _id, r, meta, data -> tuple(meta, data, r[0], r[1]) }
+                | set { wakhan_pass2_input }
+            wakhan_pass2(wakhan_pass2_input)
+            wakhan_pass2_dir = wakhan_pass2.out.wakhanDir | map { meta, d -> [meta.id, d] }
+        } else {
+            wakhan_pass2_dir = Channel.empty()
+        }
+
         // HRD
         
         deepSomatic_edits.out.vcf.join(severus_edits.out.vcf)
@@ -529,7 +580,9 @@ workflow DNA_SOMATIC {
             | join( purple_pass_no )
             | join( cna_fit.out.phased          | map { meta, t    -> [meta.id, t] }, remainder: true )
             | filter { it[1] != null }                                       // remainder: no fit phased cache -> null
-            | map { id, meta, purpleDir, wakhanDir, vcf, metN, metT, bamT, fitJson, passNo, phasedTsv ->
+            | join( wakhan_pass2_dir, remainder: true )                      // no Wakhan pass 2 -> null
+            | filter { row -> row[1] != null }
+            | map { id, meta, purpleDir, wakhanDir, vcf, metN, metT, bamT, fitJson, passNo, phasedTsv, wakhan2Dir ->
                 tuple(meta, [
                     purpleDir:  purpleDir,
                     wakhanDir:  wakhanDir,
@@ -539,7 +592,8 @@ workflow DNA_SOMATIC {
                     bamTumor:   bamT,
                     fitJson:    fitJson,
                     purplePass: passNo,
-                    phasedTsv:  phasedTsv
+                    phasedTsv:  phasedTsv,
+                    wakhanPass2Dir: wakhan2Dir
                 ])
             }
             | set { cna_consensus_input_ch }
@@ -564,7 +618,9 @@ workflow DNA_SOMATIC {
                 | join( amber.out.for_yaml_summary  | map { meta, qc, baf -> [meta.id, baf] } )
                 | join( deepSomatic_edits.out.vcf   | map { meta, vcf -> [meta.id, vcf] } )
                 | join( severus_edits.out.vcf       | map { meta, vcf -> [meta.id, vcf] } )
-                | map { id, meta, cnaJson, seg, genes, purpleDir, wakhanDir, amberBAF, vcf, svVcf ->
+                | join( wakhan_pass2_dir, remainder: true )
+                | filter { row -> row[1] != null }
+                | map { id, meta, cnaJson, seg, genes, purpleDir, wakhanDir, amberBAF, vcf, svVcf, wakhan2Dir ->
                     tuple(meta, [
                         cnaJson:     cnaJson,
                         cnaSegments: seg,
@@ -573,7 +629,8 @@ workflow DNA_SOMATIC {
                         wakhanDir:   wakhanDir,
                         amberBAF:    amberBAF,
                         vcf:         vcf,
-                        svVcf:       svVcf
+                        svVcf:       svVcf,
+                        wakhanPass2Dir: wakhan2Dir
                     ])
                 }
                 | set { somatic_circos_input_ch }
