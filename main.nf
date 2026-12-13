@@ -225,6 +225,8 @@ include {
     //scarhrd_wakhan;
     scarhrd_wakhan_bed;
     pcgr_v212_deepSomatic;
+    tmb_vep;
+    tmb_calc;
     collect_clinical_summary;
     purple_genome_view;
     wakhan;
@@ -553,6 +555,16 @@ workflow DNA_SOMATIC {
             | map { meta, pcgr_vcf, pcgr_idx, cna -> tuple(meta, [pcgr_vcf, pcgr_idx, cna]) }
             | set { pcgr_input }
         pcgr_v212_deepSomatic(pcgr_input)
+
+        // TMB without PCGR, in parallel for comparison (TEST PHASE): same PASS VCF, PCGR's TMB sheet for the diff
+        if (params.tmbParallel) {
+            tmb_vep(deepSomatic.out.pcgr_vcf)
+            tmb_vep.out.vcf
+                | map { meta, v -> [meta.id, meta, v] }
+                | join( pcgr_v212_deepSomatic.out.for_yaml_summary | map { meta, x -> [meta.id, x] } )
+                | map { id, meta, v, x -> tuple(meta, v, x) }
+                | tmb_calc
+        }
 
         // ---------------- summary assembly (unchanged logic) ----------------
         cramino.out.for_yaml_summary
