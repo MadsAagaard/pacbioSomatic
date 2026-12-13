@@ -1175,6 +1175,39 @@ process wakhan {
     """
 }
 
+// Wakhan second pass (cna_consensus >= 2.0.7, params.cnaWakhanPass2): Wakhan rerun with its purity/ploidy search
+// limited to the cna_fit box (padded). Only for cna_consensus' agreement columns and the circos Wakhan track: the
+// pass-1 Wakhan outputs stay the ones every report, scarHRD and tumorboard file reads.
+process wakhan_pass2 {
+    label "high"
+    tag "$meta.id"
+    conda "${params.condaEnvs.wakhan}"
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/"}, mode: 'copy'
+
+    input:
+    tuple val(meta), val(data), val(purityRange), val(ploidyRange)
+
+    output:
+    tuple val(meta), path("wakhan_pass2/"), emit: wakhanDir
+
+    script:
+    """
+    wakhan all \
+    --target-bam ${data.bamTumor} \
+    --reference ${params.genomeFasta} \
+    --threads ${task.cpus} \
+    --normal-phased-vcf ${data.dv_vcf} \
+    --breakpoints ${data.severusVCF} \
+    --ploidy-range ${ploidyRange} \
+    --purity-range ${purityRange} \
+    --genome-name ${meta.prefixTN}.wakhan_pass2 \
+    --out-dir-plots wakhan_pass2
+
+    mv wakhan_pass2/solutions_ranks.tsv wakhan_pass2/${meta.prefixTN}.wakhan_pass2.solutions_ranks.tsv
+    echo -e "purity_range\t${purityRange}\nploidy_range\t${ploidyRange}" > wakhan_pass2/${meta.prefixTN}.wakhan_pass2.ranges.tsv
+    """
+}
+
 process wakhan05 {
     label "high"
     tag "$meta.id"
@@ -1313,7 +1346,7 @@ process cna_consensus {
     publishDir {"${params.outBase(meta)}/${meta.cnaShadow ? 'toolsOutputDNA/cnaConsensus/shadow_pass2/tumorboard' : 'TUMORBOARDFILES/cna'}/"}, mode: 'copy', pattern: "*.cnaConsensus.{html,json,genes.tsv}"
 
     input:
-    tuple val(meta), val(data)      // data: purpleDir, wakhanDir, vcf, metNormal, metTumor, bamTumor, fitJson, phasedTsv, purplePass
+    tuple val(meta), val(data)      // data: purpleDir, wakhanDir, vcf, metNormal, metTumor, bamTumor, fitJson, phasedTsv, purplePass, wakhanPass2Dir
 
     output:
     tuple val(meta), path("${meta.prefixTN}.cnaConsensus.json"),                                                  emit: json
@@ -1329,6 +1362,7 @@ process cna_consensus {
                : ((params.cnaUseTumorBam && data.bamTumor) ? "--tumor-bam ${data.bamTumor}" : "")
     def scoreP = params.cnaScorePhased ? "--score-phased" : ""
     def fit    = data.fitJson ? "--fit-json ${data.fitJson} --purple-pass ${data.purplePass ?: 1}" : ""
+    def wak2   = data.wakhanPass2Dir ? "--wakhan-pass2-dir ${data.wakhanPass2Dir}" : ""     // cna_consensus >= 2.0.7
     """
     python3 ${params.cnaConsensusPy} run \\
         --sample      ${meta.prefixTN} \\
@@ -1340,7 +1374,7 @@ process cna_consensus {
         --vcf         ${data.vcf} \\
         --genelist    ${params.cnaGenelist} \\
         --rules       ${params.cnaRulesTsv} \\
-        ${metT} ${metN} ${bam} ${scoreP} ${fit}
+        ${metT} ${metN} ${bam} ${scoreP} ${fit} ${wak2}
     """
 }
 
@@ -1353,7 +1387,7 @@ process somatic_circos {
     publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/plots/"},        mode: 'copy', pattern: "*.somaticCircos.{html,png}"
 
     input:
-    tuple val(meta), val(data)      // data: cnaJson, cnaSegments, cnaGenes, purpleDir, wakhanDir, amberBAF, vcf, svVcf
+    tuple val(meta), val(data)      // data: cnaJson, cnaSegments, cnaGenes, purpleDir, wakhanDir, amberBAF, vcf, svVcf, wakhanPass2Dir
 
     output:
     tuple val(meta), path("${meta.prefixTN}.somaticCircos.html"), emit: html
@@ -1362,6 +1396,7 @@ process somatic_circos {
     tuple val(meta), path("${meta.prefixTN}.somaticCircos.svg"),  emit: svg, optional: true
 
     script:
+    def wak2 = data.wakhanPass2Dir ? "--wakhan-pass2-dir ${data.wakhanPass2Dir}" : ""     // somatic_circos >= 0.1.7
     """
     # Chromium for the PNG/SVG is installed inside circosEnv (playwright install chromium)
     export PLAYWRIGHT_BROWSERS_PATH=\${PLAYWRIGHT_BROWSERS_PATH:-\$CONDA_PREFIX/ms-playwright}
@@ -1379,7 +1414,7 @@ process somatic_circos {
         --amber-baf    ${data.amberBAF} \\
         --vcf          ${data.vcf} \\
         --sv-vcf       ${data.svVcf} \\
-        --static       ${params.somaticCircosStatic}
+        --static       ${params.somaticCircosStatic} ${wak2}
     """
 }
 
