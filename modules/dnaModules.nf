@@ -1049,6 +1049,56 @@ process pcgr_v212_deepSomatic {
     """
 }
 
+// TMB without PCGR (TEST PHASE, params.tmbParallel): VEP with PCGR 2.1.2's cache and pick settings, then tmb.py
+// counts TMB the way PCGR does (picked consequence, coding non-silent, 34 Mb). Runs next to PCGR for comparison.
+process tmb_vep {
+    label "medium"
+    tag "$meta.id"
+    conda "${params.condaEnvs.pcgr212}"     // PCGR 2.1.2 env: ensembl-vep 112
+
+    input:
+    tuple val(meta), path(vcf), path(idx)
+
+    output:
+    tuple val(meta), path("${meta.prefixTN}.tmb.vep.vcf.gz"), emit: vcf
+
+    script:
+    // the flags that decide PCGR's picked consequence (pcgr/vep.py 2.1.2); annotation-only flags left out
+    """
+    vep --offline --cache --dir ${params.pcgrVepDir} --cache_version 112 --assembly GRCh38 \
+        --fasta ${params.tmbVepFasta} --check_ref \
+        --format vcf --vcf --compress_output bgzip --no_stats --fork ${params.tmbVepForks} --buffer_size 500 \
+        --symbol --mane --canonical --appris --biotype --tsl --ccds --failed 1 --dont_skip --allele_number \
+        --flag_pick_allele_gene --pick_order mane_select,mane_plus_clinical,canonical,biotype,ccds,rank,tsl,appris,length \
+        --species homo_sapiens --force_overwrite --quiet \
+        --input_file ${vcf} --output_file ${meta.prefixTN}.tmb.vep.vcf.gz
+    """
+}
+
+process tmb_calc {
+    label "low"
+    tag "$meta.id"
+    conda "${params.condaEnvs.somaticSummaryEnv}"   // python3 + pandas + python-calamine (PCGR xlsx comparison)
+
+    publishDir {"${params.outBase(meta)}/toolsOutputDNA/tmb/"}, mode: 'copy'
+
+    input:
+    tuple val(meta), path(vepVcf), path(pcgrXlsx)
+
+    output:
+    tuple val(meta), path("${meta.prefixTN}.tmb.json"),         emit: json
+    tuple val(meta), path("${meta.prefixTN}.tmb.variants.tsv"), emit: tsv
+
+    script:
+    """
+    python3 ${params.tmbPy} \
+        --vcf        ${vepVcf} \
+        --sample     ${meta.prefixTN} \
+        --out        ${meta.prefixTN}.tmb \
+        --pcgr-xlsx  ${pcgrXlsx}
+    """
+}
+
 process collect_clinical_summary {
     label "low"
     tag "$meta.id"
