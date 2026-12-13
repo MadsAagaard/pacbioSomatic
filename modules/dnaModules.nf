@@ -1066,7 +1066,7 @@ process tmb_vep {
     // the flags that decide PCGR's picked consequence (pcgr/vep.py 2.1.2); annotation-only flags left out
     """
     vep --offline --cache --dir ${params.pcgrVepDir} --cache_version 112 --assembly GRCh38 \
-        --fasta ${params.tmbVepFasta} --check_ref \
+        --fasta ${params.tmbVepFasta ?: params.genomeFasta} --check_ref \
         --format vcf --vcf --compress_output bgzip --no_stats --fork ${params.tmbVepForks} --buffer_size 500 \
         --symbol --mane --canonical --appris --biotype --tsl --ccds --failed 1 --dont_skip --allele_number \
         --flag_pick_allele_gene --pick_order mane_select,mane_plus_clinical,canonical,biotype,ccds,rank,tsl,appris,length \
