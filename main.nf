@@ -261,6 +261,7 @@ include {
     splicing_isoformswitch;
     lrs_splice;             
     lrs_splice_report;
+    lrs_splice_reads;
 } from './modules/rnaModules.nf'
 
 
@@ -883,12 +884,24 @@ workflow RNA_SPLICING {
 
         lrs_splice_report(splice_report_in)
 
+        // read-support figures for the RNA clinical summary: same BAM as lrs_splice
+        def reads_json = Channel.empty()
+        if (params.spliceReadFigures) {
+            splice_in
+                | map { meta, data -> [meta.id, meta, data] }
+                | join(lrs_splice.out.json | map { meta, json -> [meta.id, json] })
+                | map { id, meta, data, json -> tuple(meta, [bam: data.bam, bai: data.bai, json: json]) }
+                | lrs_splice_reads
+            reads_json = lrs_splice_reads.out.json
+        }
+
     emit:
         events  = lrs_splice.out.events                  // (meta, full TSV)
         panel   = lrs_splice.out.panel                   // (meta, PASS-only TSV)
         json    = lrs_splice.out.json
         section = lrs_splice_report.out.section          // -> clinical_summaryRNA
         html    = lrs_splice_report.out.html
+        reads   = reads_json                             // (meta, reads JSON); empty when off
 }
 /*
 workflow RNA_SUMMARY {
@@ -919,6 +932,7 @@ workflow RNA_SUMMARY {
         fusionForSummary
         spliceForSummary
         fusionAnnotForSummary   // (meta, *.fusion_annot.json); Channel.empty() when not run
+        spliceReadsForSummary   // (meta, *.aberrantSplicing.reads.json); Channel.empty() when not run
     main:
         spliceForSummary
             | map { meta, json, html -> [meta.id, [json: json, html: html]] }
@@ -926,6 +940,9 @@ workflow RNA_SUMMARY {
         fusionAnnotForSummary
             | map { meta, json -> [meta.id, json] }
             | set { annot_by_case }
+        spliceReadsForSummary
+            | map { meta, json -> [meta.id, json] }
+            | set { reads_by_case }
 
         isoseqForSummary.join(pigeonForSummary).join(fusionForSummary)
             | map { meta, refine_json, pigeonFiltered_json, pigeonRaw_json, fusions ->
@@ -935,7 +952,9 @@ workflow RNA_SUMMARY {
             | filter { it[1] != null }
             | join(annot_by_case, remainder: true)
             | filter { it[1] != null }
-            | map { id, meta, refine_json, pigeonFiltered_json, pigeonRaw_json, fusions, splice, annot ->
+            | join(reads_by_case, remainder: true)
+            | filter { it[1] != null }
+            | map { id, meta, refine_json, pigeonFiltered_json, pigeonRaw_json, fusions, splice, annot, reads ->
                 tuple(meta, [
                     refineReportJSON: refine_json,
                     pigeonFilteredJSON: pigeonFiltered_json,
@@ -943,7 +962,8 @@ workflow RNA_SUMMARY {
                     fusionInhouse: fusions,
                     fusionAnnot:  (annot ?: []),
                     spliceJSON:   (splice ? splice.json : []),
-                    spliceReport: (splice ? splice.html.name : null)
+                    spliceReport: (splice ? splice.html.name : null),
+                    spliceReads:  (reads ?: [])
                 ])
             }
             | set { rna_summary_joined }
@@ -1161,7 +1181,8 @@ workflow {
             RNA_ARM.out.pigeonForSummary,
             RNA_ARM.out.fusionForSummary,
             splice_for_summary,
-            RNA_ARM.out.fusionAnnot
+            RNA_ARM.out.fusionAnnot,
+            RNA_SPLICING.out.reads
         )
 
         if (params.somaticRNA) {
