@@ -539,6 +539,7 @@ process collect_clinical_summaryRNA {
     // data: refineReportJSON, pigeonRawJSON, pigeonFilteredJSON, fusionInhouse
     //       spliceJSON    lrs_splice JSON, or [] when splicing was not run
     //       spliceReport  file name of the standalone lrs_splice report, or null
+    //       spliceReads   lrs_splice_reads JSON (read-support figures), or [] when not run
 
     output:
     tuple val(meta), path("${meta.prefixTN}.clinical_summaryRNA.yaml"), emit: yaml
@@ -550,6 +551,7 @@ process collect_clinical_summaryRNA {
     // lrs_splice_report publishes the standalone report to TUMORBOARDFILES/RNA/.
     def spliceHref = data.spliceReport ? "--splice-report-href RNA/${data.spliceReport}" : ''
     def fusionAnnot = (data.fusionAnnot == null || data.fusionAnnot instanceof List) ? '' : "--fusion-annot ${data.fusionAnnot}"
+    def spliceReads = (data.spliceReads == null || data.spliceReads instanceof List) ? '' : "--splice-reads ${data.spliceReads}"
     
     """
     python3 ${params.somaticRnaSummaryPy} \
@@ -563,6 +565,7 @@ process collect_clinical_summaryRNA {
         ${fusionAnnot} \
         ${spliceJson} \
         ${spliceHref} \
+        ${spliceReads} \
         --html-template      ${params.somaticRnaSummaryHtml} \
         --output             ${meta.prefixTN}.clinical_summaryRNA
     """
@@ -805,6 +808,32 @@ process lrs_splice {
     if [ \$(wc -l < ${meta.prefixRNA}.aberrantSplicing.panel.tsv) -le 1 ]; then
         rm -f ${meta.prefixRNA}.aberrantSplicing.panel.tsv
     fi
+    """
+}
+
+process lrs_splice_reads {
+    label 'low'
+    tag "$meta.id"
+    conda "${params.condaEnvs.somaticSummaryEnv}"                // python3 + pysam, as lrs_splice
+
+    publishDir {"${params.outBase(meta)}/toolsOutputRNA/splicing/aberrantSplicing/"}, mode: 'copy', pattern: "*.aberrantSplicing.reads.json"
+
+    input:
+    tuple val(meta), val(data)                    // data: bam, bai, json (lrs_splice)
+
+    output:
+    tuple val(meta), path("${meta.prefixRNA}.aberrantSplicing.reads.json"), emit: json
+
+    script:
+    // same BAM and GTF as lrs_splice, so the reads match its spanning-read counts
+    """
+    python3 ${params.lrsSpliceReadsPy} \
+        --json      ${data.json} \
+        --bam       ${data.bam} \
+        --gtf       ${params.gencodeV49Gtf} \
+        --tiers     ${params.spliceReadsTiers} \
+        --n-reads   ${params.spliceReadsN} \
+        --out-json  ${meta.prefixRNA}.aberrantSplicing.reads.json
     """
 }
 
