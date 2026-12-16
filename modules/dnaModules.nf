@@ -227,7 +227,7 @@ process svdb_SawFish {
 
     publishDir {"${params.outBase(meta)}/toolsOutputDNA/sawFish/"}, mode: 'copy', pattern: "*.sawfishSV.hiphase.svdb.*"
    // publishDir "${meta.id}/TUMORBOARDFILES/DNA/", mode: 'copy', pattern: '*.sawfishSV.hiphase.svdb.vcf*'
-    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/"}, mode: 'copy', pattern: '*.sawfishSV.hiphase.svdb.vcf*'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/germline/"}, mode: 'copy', pattern: '*.sawfishSV.hiphase.svdb.vcf*'
 
     input:
     tuple val(meta), val(data)
@@ -259,7 +259,7 @@ process hiPhase {
 
     publishDir {"${params.outBase(meta)}/alignments/"}, mode: 'copy', pattern: "*.hiphase.ba*"
     publishDir {"${params.outBase(meta)}/toolsOutputDNA/deepVariant/"}, mode: 'copy', pattern: "*.hiphase.deepvariant.*"
-    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/"}, mode: 'copy', pattern: '*.hiphase.deepvariant.*'
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/germline/"}, mode: 'copy', pattern: '*.hiphase.deepvariant.*'
     //publishDir "${meta.id}/toolsOutputDNA/sawfish_supporting_data/", mode: 'copy', pattern: "*.hiphase.sawfishSV.*"
 
     input:
@@ -1182,13 +1182,32 @@ process purple_genome_view {
     """
 }
 
+// Wakhan 0.5 (params.condaEnvs.wakhan). Output: solution_<ploidy>_<purity>_<conf>/integer_profile.{bed,vcf,html}
+// per solution, solution_rank_N links, solutions_ranks.tsv. 0.5 writes both haplotypes into one boundary-aligned
+// integer_profile.bed; every row keeps its parent segment's values, so the per-haplotype BEDs of Wakhan <= 0.4.4
+// (<genome-name>_<ploidy>_<purity>_<conf>_copynumbers_segments_HP_1/2.bed) are rebuilt losslessly next to it.
+// cna_consensus, somatic_circos and the scarHRD converter keep reading those. On HCC1395, COLO829 and HG008,
+// 0.5 and 0.4.4 gave identical solutions and segments (2026-12-16).
+def wakhanSplitHP(outDir, genomeName) {
+    """
+    find ${outDir} -name integer_profile.bed -path '*/solution_[0-9]*' | while read -r bed; do
+        d=\$(dirname "\$bed")
+        tag=\$(basename "\$d"); tag=\${tag#solution_}
+        awk -F'\\t' -v OFS='\\t' \\
+            -v o1="\$d/${genomeName}_\${tag}_copynumbers_segments_HP_1.bed" \\
+            -v o2="\$d/${genomeName}_\${tag}_copynumbers_segments_HP_2.bed" '
+            BEGIN { h = "#chr\\tstart\\tend\\tcoverage\\tcopynumber_state\\tconfidence\\tsvs_breakpoints_ids"; print h > o1; print h > o2 }
+            /^#/  { next }
+                  { print \$1, \$2, \$3, \$4, \$5, \$6, \$10 > o1; print \$1, \$2, \$3, \$7, \$8, \$9, \$10 > o2 }' "\$bed"
+    done
+    """
+}
+
 process wakhan {
     label "high"
     tag "$meta.id"
-    conda "${params.condaEnvs.wakhan}"  // needs pyyaml, pandas, python-calamine
+    conda "${params.condaEnvs.wakhan}"  // Wakhan 0.5; needs pyyaml, pandas, python-calamine, bgzip/tabix
     publishDir {"${params.outBase(meta)}/toolsOutputDNA/"}, mode: 'copy'
-    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/plots/"}, mode: 'copy', pattern: "*.copynumbers_breakpoints*"
-    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/"}, mode: 'copy', pattern: "*_integers.vcf.*"
 
     input:
     tuple val(meta), val(data)
@@ -1196,13 +1215,9 @@ process wakhan {
     output:
     tuple val(meta), path("wakhan/"), emit: wakhanDir
     tuple val(meta), path("wakhan/${meta.prefixTN}.wakhan.solutions_ranks.tsv"), emit: wakhanTSV
-
-    tuple val(meta), path("wakhan/solution_1/vcf_output/*_cna_integers.vcf"), emit: vcf
     tuple val(meta),
-          path("wakhan/solution_1/bed_output/*_copynumbers_segments_HP_1.bed"),
-          path("wakhan/solution_1/bed_output/*_copynumbers_segments_HP_2.bed"), emit: cnBed
-
-    tuple val(meta), path("wakhan/solution_1/*_copynumbers_breakpoints*"), emit: plots
+          path("${meta.prefixTN}.wakhan_*_copynumbers_segments_HP_1.bed"),
+          path("${meta.prefixTN}.wakhan_*_copynumbers_segments_HP_2.bed"), emit: cnBed     // rank 1 (scarHRD)
 
     script:
     """
@@ -1212,6 +1227,7 @@ process wakhan {
     --threads ${task.cpus} \
     --normal-phased-vcf ${data.dv_vcf} \
     --breakpoints ${data.severusVCF} \
+    --use-sv-haplotypes \
     --pdf-enable \
     --ploidy-range ${params.wakhanPloidyRange} \
     --purity-range ${params.wakhanPurityRange} \
@@ -1219,15 +1235,15 @@ process wakhan {
     --out-dir-plots wakhan
 
     mv wakhan/solutions_ranks.tsv wakhan/${meta.prefixTN}.wakhan.solutions_ranks.tsv
-    cp wakhan/solution_1/vcf_output/*_integers.vcf .
-    bgzip *_integers.vcf
-    tabix -p vcf *_integers.vcf.gz
+    ${wakhanSplitHP('wakhan', "${meta.prefixTN}.wakhan")}
+    cp wakhan/solution_rank_1/*_copynumbers_segments_HP_[12].bed .
     """
 }
 
 // Wakhan second pass (cna_consensus >= 2.0.7, params.cnaWakhanPass2): Wakhan rerun with its purity/ploidy search
-// limited to the cna_fit box (padded). Only for cna_consensus' agreement columns and the circos Wakhan track: the
-// pass-1 Wakhan outputs stay the ones every report, scarHRD and tumorboard file reads.
+// limited to the cna_fit box (padded). For cna_consensus' agreement columns, the circos Wakhan track and, when
+// cna_consensus compared against it, the tumorboard VCF/plot (wakhan_tumorboard). scarHRD and the summary keep
+// reading pass 1.
 process wakhan_pass2 {
     label "high"
     tag "$meta.id"
@@ -1248,6 +1264,7 @@ process wakhan_pass2 {
     --threads ${task.cpus} \
     --normal-phased-vcf ${data.dv_vcf} \
     --breakpoints ${data.severusVCF} \
+    --use-sv-haplotypes \
     --ploidy-range ${ploidyRange} \
     --purity-range ${purityRange} \
     --genome-name ${meta.prefixTN}.wakhan_pass2 \
@@ -1255,55 +1272,75 @@ process wakhan_pass2 {
 
     mv wakhan_pass2/solutions_ranks.tsv wakhan_pass2/${meta.prefixTN}.wakhan_pass2.solutions_ranks.tsv
     echo -e "purity_range\t${purityRange}\nploidy_range\t${ploidyRange}" > wakhan_pass2/${meta.prefixTN}.wakhan_pass2.ranges.tsv
+    ${wakhanSplitHP('wakhan_pass2', "${meta.prefixTN}.wakhan_pass2")}
     """
 }
 
-process wakhan05 {
-    label "high"
+// Tumorboard Wakhan files: the integer-CN VCF (bgzipped + tabix) for VarSeq and the solution's CN plot. Taken from
+// the Wakhan solution cna_consensus compared against (pass 1, or the constrained pass 2 when that is the one at the
+// chosen fit); without one (older JSON, no solution at the fit), pass-1 rank 1. The file name carries
+// <ploidy>_<purity>_<conf> and pass1/pass2. When cna_consensus matched the solution as the same profile in the other
+// doubling state (scale != 1), its copy numbers are Wakhan's own, i.e. x scale off the chosen fit: noted in the
+// VCF header.
+process wakhan_tumorboard {
+    label "low"
     tag "$meta.id"
-    conda "${params.condaEnvs.wakhan05}"  // needs pyyaml, pandas, python-calamine
-    publishDir {"${params.outBase(meta)}/toolsOutputDNA/"}, mode: 'copy'
-    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/TESTVERSIONS/plots/"}, mode: 'copy', pattern: "*.copynumbers_breakpoints*"
-    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/TESTVERSIONS/varSeqImport/"}, mode: 'copy', pattern: "*_integers.vcf.*"
+    conda "${params.condaEnvs.wakhan}"   // python3 + bgzip/tabix
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/varSeqImport/"}, mode: 'copy', pattern: "*.integer.vcf.gz*"
+    publishDir {"${params.outBase(meta)}/TUMORBOARDFILES/plots/"},        mode: 'copy', pattern: "*.integer_profile.{html,pdf}"
 
     input:
-    tuple val(meta), val(data)
+    tuple val(meta), val(data)          // data: cnaJson, wakhanDir, wakhanPass2Dir (null without pass 2)
 
     output:
-    tuple val(meta), path("wakhan05/"), emit: wakhanDir
-    tuple val(meta), path("wakhan05/${meta.prefixTN}.wakhan05.solutions_ranks.tsv"), emit: wakhanTSV
-    tuple val(meta), path("${meta.prefixTN}.wakhan05.rank1.integer.vcf.gz"), emit: vcf
-
-    //tuple val(meta), path("wakhan05/solution_1/vcf_output/*_cna_integers.vcf"), emit: vcf
-    //tuple val(meta),
-      //    path("wakhan05/solution_1/bed_output/*_copynumbers_segments_HP_1.bed"),
-        //  path("wakhan05/solution_1/bed_output/*_copynumbers_segments_HP_2.bed"), emit: cnBed
-
-    //tuple val(meta), path("wakhan05/solution_1/*_copynumbers_breakpoints*"), emit: plots
+    tuple val(meta), path("${meta.prefixTN}.wakhan.*.integer.vcf.gz"), path("${meta.prefixTN}.wakhan.*.integer.vcf.gz.tbi"), emit: vcf
+    tuple val(meta), path("${meta.prefixTN}.wakhan.*.integer_profile.*"), emit: plots, optional: true
 
     script:
     """
-    wakhan all \
-    --target-bam ${data.bamTumor} \
-    --reference ${params.genomeFasta} \
-    --threads ${task.cpus} \
-    --normal-phased-vcf ${data.dv_vcf} \
-    --breakpoints ${data.severusVCF} \
-    --use-sv-haplotypes \
-    --pdf-enable \
-    --ploidy-range ${params.wakhanPloidyRange} \
-    --purity-range ${params.wakhanPurityRange} \
-    --genome-name ${meta.prefixTN}.wakhan05 \
-    --out-dir-plots wakhan05
+    export CNA_JSON='${data.cnaJson}' WK1='${data.wakhanDir}' WK2='${data.wakhanPass2Dir ?: ''}'
+    mapfile -t S < <(python3 - <<'PY'
+import glob, json, os
+wc = json.load(open(os.environ["CNA_JSON"])).get("wakhan_comparison") or {}
+roots = {1: os.environ["WK1"], 2: os.environ.get("WK2", "")}
+src = None
+if wc.get("repo"):
+    root = roots.get(int(wc.get("pass") or 1), "")
+    name = os.path.basename(str(wc["repo"]).rstrip("/"))
+    name = name if name.startswith("solution_") else "solution_" + name
+    hits = glob.glob(os.path.join(root, "**", name, "integer_profile.vcf"), recursive=True) if root else []
+    if hits:
+        src = sorted(hits, key=len)[0]
+        p, scale = int(wc.get("pass") or 1), wc.get("scale")
+        note = "pass=%d,rank=%s,scale=%s,how=%s" % (p, wc.get("rank"), scale, wc.get("how"))
+if src is None:
+    src = os.path.join(roots[1], "solution_rank_1", "integer_profile.vcf")
+    p, scale, note = 1, 1.0, "pass=1,rank=1,fallback=no cna_consensus Wakhan comparison solution"
+tag = os.path.basename(os.path.dirname(os.path.realpath(src)))
+print(src)
+print("pass%d" % p)
+print(tag[len("solution_"):] if tag.startswith("solution_") else tag)
+print(note)
+print("" if scale in (None, 1, 1.0) else "%g" % float(scale))
+PY
+    )
+    [ -s "\${S[0]:-}" ] || { echo "Wakhan integer_profile.vcf not found: \${S[0]:-none}" >&2; exit 1; }
+    out=${meta.prefixTN}.wakhan.\${S[2]}.\${S[1]}
+    # Wakhan writes POS 0 for segments starting at a chromosome start: set to 1 (VCF is 1-based; tabix warns)
+    awk -F'\t' -v OFS='\t' -v l1="##cnaConsensus_wakhanSolution=\${S[3]}" -v sc="\${S[4]}" '
+        !/^#/ && \$2 == 0 { \$2 = 1 }
+        /^#CHROM/ { print l1
+                    if (sc != "") print "##cnaConsensus_wakhanNote=Copy numbers are Wakhan own; cna_consensus matched this solution as the same profile in the other doubling state (x" sc " vs the chosen fit)" }
+                  { print }' "\${S[0]}" > \$out.integer.vcf
+    bgzip \$out.integer.vcf
+    tabix -p vcf \$out.integer.vcf.gz
 
-    mv wakhan05/solutions_ranks.tsv wakhan05/${meta.prefixTN}.wakhan05.solutions_ranks.tsv
-    cp wakhan05/solution_rank_1/integer_profile.vcf ${meta.prefixTN}.wakhan05.rank1.integer.vcf
-    bgzip ${meta.prefixTN}.wakhan05.rank1.integer.vcf
-    tabix -p vcf ${meta.prefixTN}.wakhan05.rank1.integer.vcf.gz
+    d=\$(dirname "\${S[0]}")
+    for ext in html pdf; do
+        [ -e "\$d/integer_profile.\$ext" ] && cp "\$d/integer_profile.\$ext" \$out.integer_profile.\$ext || true
+    done
     """
 }
-
-
 
 
 process alignmentLinks_tumorboard {

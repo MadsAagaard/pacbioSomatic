@@ -128,7 +128,8 @@ process pbmm2_align_refinedFLNC {
     tag "$meta.id"
     conda "${params.condaEnvs.pbmm2}"
 
-    publishDir {"${params.outBase(meta)}/alignments/"}, mode: 'copy', pattern: '*.pbmm2.*'
+    // Not published here: alignments/ gets the whatshap haplotagged BAM; the refined BAM only through
+    // publish_rna_refined_bam, for cases where haplotagging did not run.
     
     input:
     tuple val(meta), path(bam), path(pbi)
@@ -457,6 +458,25 @@ process oarFish {
 
 
 // -------------- INTEGRATION PROCESSES ------------------ 
+// Publishes the refined (not haplotagged) RNA BAM to alignments/, only for cases without a haplotagged BAM
+// (-entry RNA, or no matching DNA case). Input files are re-emitted (includeInputs) so publishDir copies them.
+process publish_rna_refined_bam {
+    label 'low'
+    tag "$meta.id"
+    publishDir {"${params.outBase(meta)}/alignments/"}, mode: 'copy'
+
+    input:
+    tuple val(meta), path(bam), path(bai)
+
+    output:
+    tuple val(meta), path("*.refined.pbmm2.ba*", includeInputs: true)
+
+    script:
+    """
+    echo "publishing ${bam} (no haplotagged BAM for this case)"
+    """
+}
+
 process whatshap_haplotag {
     label 'medium'
     tag "$meta.id"
