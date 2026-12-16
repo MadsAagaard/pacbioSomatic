@@ -231,7 +231,7 @@ include {
     purple_genome_view;
     wakhan;
     wakhan_pass2;
-    wakhan05;
+    wakhan_tumorboard;
     alignmentLinks_tumorboard;
     cna_consensus;
     cna_consensus as cna_consensus_shadow;
@@ -255,6 +255,7 @@ include {
     isocallCall;
     oarFish;
     whatshap_haplotag;
+    publish_rna_refined_bam;
     collect_clinical_summaryRNA;
     ase_readcounter;
     expression_outlier;
@@ -443,7 +444,6 @@ workflow DNA_SOMATIC {
 
 
         wakhan(phasedAll_with_severusVCF)
-        wakhan05(phasedAll_with_severusVCF)
 
         // ---------------- PURPLE + cna_consensus 2.0 fitter ----------------
         // PURPLE pass 1 -> cna_fit (purity/ploidy fit + box). With params.cnaSecondPass (default false, test
@@ -506,7 +506,7 @@ workflow DNA_SOMATIC {
 
         // Wakhan second pass inside the cna_fit box (params.cnaWakhanPass2, cna_consensus >= 2.0.7): gives
         // cna_consensus a Wakhan solution at the chosen fit for its agreement columns when pass 1 has none.
-        // Comparison only; scarHRD, the summary and tumorboard files keep reading pass 1.
+        // scarHRD and the summary keep reading pass 1; wakhan_tumorboard uses pass 2 when cna_consensus compared against it.
         if (params.cnaWakhanPass2) {
             cna_fit.out.json                        | map { meta, j -> [meta.id, j] }
                 | join( wakhan.out.wakhanTSV        | map { meta, t -> [meta.id, t] } )
@@ -612,6 +612,16 @@ workflow DNA_SOMATIC {
             | set { cna_consensus_input_ch }
 
         cna_consensus(cna_consensus_input_ch)
+
+        // Tumorboard Wakhan VCF (bgzip + tabix -> varSeqImport) and CN plot, from the Wakhan solution cna_consensus
+        // compared against (pass 1 or pass 2); pass-1 rank 1 when there is none.
+        cna_consensus.out.json                  | map { meta, j -> [meta.id, meta, j] }
+            | join( wakhan.out.wakhanDir        | map { meta, dir -> [meta.id, dir] } )
+            | join( wakhan_pass2_dir, remainder: true )                      // no Wakhan pass 2 -> null
+            | filter { row -> row[1] != null }
+            | map { id, meta, j, dir, dir2 -> tuple(meta, [cnaJson: j, wakhanDir: dir, wakhanPass2Dir: dir2]) }
+            | set { wakhan_tumorboard_input_ch }
+        wakhan_tumorboard(wakhan_tumorboard_input_ch)
 
         // shadow cna_consensus on the shadow PURPLE pass 2 (same inputs, PURPLE folder swapped, --purple-pass 2)
         if (!params.cnaSecondPass && params.cnaShadowPass) {
@@ -1169,6 +1179,12 @@ workflow {
 
         RNA_HAPLOTAG(RNA_ARM.out.refinedAlignedBam, germline_by_case)
 
+        // alignments/ holds the haplotagged RNA BAM; the refined BAM only where haplotagging did not run
+        RNA_ARM.out.refinedAlignedBam           | map { meta, bam, bai -> [meta.id, meta, bam, bai] }
+            | join( RNA_HAPLOTAG.out.haplotaggedBam | map { meta, bam, bai -> [meta.id, true] }, remainder: true )
+            | filter { row -> row[1] != null && row[4] == null }
+            | map { id, meta, bam, bai, tagged -> tuple(meta, bam, bai) }
+            | publish_rna_refined_bam
 
         RNA_SPLICING(RNA_HAPLOTAG.out.haplotaggedBam, somatic_by_case)
 
@@ -1216,6 +1232,7 @@ workflow DNA {
 workflow RNA {
     if (params.skipRNA) { exit 1, "RNA entry called with --skipRNA set." }
     RNA_ARM(rna_ch)
+    publish_rna_refined_bam(RNA_ARM.out.refinedAlignedBam)      // no haplotagging in the RNA-only entry
 }
 
 
