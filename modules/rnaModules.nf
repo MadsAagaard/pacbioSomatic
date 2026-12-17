@@ -79,8 +79,13 @@ process isoseq_refine_cluster {
         path("${meta.id}.${meta.npnRNA}.flnc.refined.*.report.json"), emit: refine_report_json
 
     script:
+    // --require-polya: keep FL reads with a >= 20 nt poly(A) tail and trim the tail.
+    // Without it the tail stays on the read, pbmm2 soft-clips it, and isoseq collapse
+    // (--min-aln-coverage 0.99) drops ~80% of reads, all short ones (e.g. globin).
+    def polyA = params.refineRequirePolyA ? '--require-polya' : ''
     """
     isoseq refine \
+    ${polyA} \
     ${data[0]} \
     ${params.kinnexBarcodes12plex} \
     ${meta.id}.${meta.npnRNA}.flnc.refined.bam
@@ -208,6 +213,9 @@ process pigeon_classify {
 
     tuple val(meta),
         path("*.collapsed.sorted.gff"),              emit: sortedGFF
+
+    tuple val(meta),
+        path("*.collapsed.sorted.filtered_lite.gff"), emit: filteredGFF   // isoforms kept by pigeon filter
     
     tuple val(meta),
         path("*.filtered.report.json"),
@@ -229,7 +237,7 @@ process pigeon_classify {
 
     pigeon filter \
     ${meta.prefixRNA}.pigeon_classification.txt \
-    ${meta.prefixRNA}.pbmm2.collapsed.sorted.gff
+    -i ${meta.prefixRNA}.pbmm2.collapsed.sorted.gff
 
     pigeon report \
     --exclude-singletons \
