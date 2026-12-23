@@ -299,16 +299,21 @@ process pbfusion {
   
     script:
     //def (refined_bam,refined_pbi,pbmm2_bam,pbmm2_bai) = data
+    // thresholds: lrsShared v2 (pbfusionMin*), the same values as pacbioGermline rna.nf; filter downstream
     """
     pbfusion discover \
     -b ${data.refinedBAM} \
     --threads ${task.cpus} \
     --gtf ${params.gencodeV49Gtf} \
-    --min-coverage 3 \
+    --min-coverage ${params.pbfusionMinCoverage} \
+    --min-fusion-fraction ${params.pbfusionMinFusionFraction} \
+    --min-fusion-quality ${params.pbfusionMinFusionQuality} \
     -o ${meta.prefixRNA}.refinedBAM.fusion
 
-    cat  ${meta.prefixRNA}.refinedBAM.fusion.breakpoints.groups.bed| grep -w -f ${params.inhouseFusionGenelist} > ${meta.prefixRNA}.refinedBAM.PBfusion.INHOUSE.txt
-
+    # gene-list view; exit 1 (no match) is a valid empty result, exit 2 (error) still fails
+    grep -w -f ${params.inhouseFusionGenelist} \
+        ${meta.prefixRNA}.refinedBAM.fusion.breakpoints.groups.bed \
+        > ${meta.prefixRNA}.refinedBAM.PBfusion.INHOUSE.txt || [ \$? -eq 1 ]
     """
 }
 
