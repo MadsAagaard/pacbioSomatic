@@ -307,8 +307,10 @@ process pbfusion {
     --min-coverage 3 \
     -o ${meta.prefixRNA}.refinedBAM.fusion
 
-    cat  ${meta.prefixRNA}.refinedBAM.fusion.breakpoints.groups.bed| grep -w -f ${params.inhouseFusionGenelist} > ${meta.prefixRNA}.refinedBAM.PBfusion.INHOUSE.txt
-
+    # gene-list view; exit 1 (no match) is a valid empty result, exit 2 (error) still fails
+    grep -w -f ${params.inhouseFusionGenelist} \
+        ${meta.prefixRNA}.refinedBAM.fusion.breakpoints.groups.bed \
+        > ${meta.prefixRNA}.refinedBAM.PBfusion.INHOUSE.txt || [ \$? -eq 1 ]
     """
 }
 
