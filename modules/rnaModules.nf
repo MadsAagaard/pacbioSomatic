@@ -299,15 +299,12 @@ process pbfusion {
   
     script:
     //def (refined_bam,refined_pbi,pbmm2_bam,pbmm2_bai) = data
-    // thresholds: lrsShared v2 (pbfusionMin*), the same values as pacbioGermline rna.nf; filter downstream
     """
     pbfusion discover \
     -b ${data.refinedBAM} \
     --threads ${task.cpus} \
     --gtf ${params.gencodeV49Gtf} \
-    --min-coverage ${params.pbfusionMinCoverage} \
-    --min-fusion-fraction ${params.pbfusionMinFusionFraction} \
-    --min-fusion-quality ${params.pbfusionMinFusionQuality} \
+    --min-coverage 3 \
     -o ${meta.prefixRNA}.refinedBAM.fusion
 
     # gene-list view; exit 1 (no match) is a valid empty result, exit 2 (error) still fails
