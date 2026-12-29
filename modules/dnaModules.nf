@@ -81,7 +81,11 @@ process pbmm2_align_mergedData {
     // both fails with "Could not open or determine read input type(s)". The inputs are grouped by their
     // @HD line: one group = the plain pbmm2 call as before; several groups = one pbmm2 per group (same
     // --sample) + samtools merge. The @HD line is read with gzip (BAM = BGZF), so grouping needs no samtools.
+    // set -eo pipefail: the slurm profile runs bash -l without -e, so a crashed pbmm2 was skipped and the task
+    // ended with exit 0. Now it ends with the failing command's exit code, so lrsErrorStrategy can retry it.
     """
+    set -eo pipefail
+
     while read -r f; do
         [ -n "\$f" ] || continue
         hd=\$( { gzip -dc "\$f" 2>/dev/null || true; } | head -c 65536 | tr '\\t' ' ' | grep -ao '@HD[ -~]*' | head -1 || true )
